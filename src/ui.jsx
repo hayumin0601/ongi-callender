@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { TOP_SCHOOLS, searchSchools, exactSchool } from "./schools.js";
 import {
   Snowflake, CalendarDays, Trophy, MessagesSquare, Coffee, Star, TreePine, Gift, Flame,
   X, Check, Fingerprint, Link2, Download, Crown, ChevronUp, Sparkles, School, Search,
@@ -220,14 +221,16 @@ function Bauble({ orn, size = 40, ring = false }) {
 }
 
 /* ---------- 온보딩 ---------- */
-function Onboarding({ schoolNames, onStart }) {
+function Onboarding({ onStart }) {
   const [nick, setNick] = useState("");
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState("");
   const [leaving, setLeaving] = useState(false);
   const query = q.trim();
-  const matches = schoolNames.filter((s) => !query || s.includes(query) || `${s}학교`.includes(query));
-  const canCustom = query.length >= 2 && !schoolNames.includes(query);
+  // 검색어가 없으면 상위 10개, 있으면 70개 목록에서 검색 (고른 학교는 항상 맨 앞에 유지)
+  const found = query ? searchSchools(query) : TOP_SCHOOLS;
+  const matches = picked && !found.includes(picked) ? [picked, ...found] : found;
+  const canCustom = query.length >= 2 && !exactSchool(query) && picked !== query;
   const ready = nick.trim().length > 0 && picked;
 
   const submit = (e) => {
@@ -261,7 +264,10 @@ function Onboarding({ schoolNames, onStart }) {
           <input id="wc-school" value={q} onChange={(e) => setQ(e.target.value)} placeholder="학교 이름 검색 또는 직접 입력"
             className="h-12 w-full rounded-2xl border border-[#143326]/15 bg-white pl-11 pr-4 text-[16px] outline-none transition focus:border-[#B8322F] focus:ring-4 focus:ring-[#B8322F]/15" />
         </div>
-        <div className="wc-scroll mt-3 flex max-h-[128px] flex-wrap gap-2 overflow-y-auto">
+        <p className="mt-2 text-[12.5px] text-[#143326]/50">
+          {query ? (found.length ? `검색 결과 ${found.length}곳` : "목록에 없는 학교예요") : "자주 찾는 10곳 · 그 외 학교는 검색해 주세요 (70곳)"}
+        </p>
+        <div className="wc-scroll mt-2 flex max-h-[184px] flex-wrap gap-2 overflow-y-auto">
           {matches.map((s) => (
             <button type="button" key={s} onClick={() => setPicked(s)}
               className={`h-10 rounded-full border px-3.5 text-[14px] font-semibold transition ${picked === s ? "border-[#B8322F] bg-[#B8322F] text-white shadow-md" : "border-[#143326]/15 bg-white text-[#143326] hover:border-[#143326]/40"}`}>
@@ -270,11 +276,11 @@ function Onboarding({ schoolNames, onStart }) {
           ))}
           {canCustom && (
             <button type="button" onClick={() => setPicked(query)}
-              className={`inline-flex h-10 items-center gap-1 rounded-full border border-dashed px-3.5 text-[14px] font-semibold transition ${picked === query ? "border-[#B8322F] bg-[#B8322F] text-white" : "border-[#B8322F]/60 text-[#B8322F]"}`}>
+              className="inline-flex h-10 items-center gap-1 rounded-full border border-dashed border-[#B8322F]/60 px-3.5 text-[14px] font-semibold text-[#B8322F] transition">
               <Plus size={15} /> ‘{query}’ 직접 입력
             </button>
           )}
-          {!matches.length && !canCustom && <p className="text-[13px] text-[#143326]/55">두 글자 이상 입력하면 직접 추가할 수 있어요</p>}
+          {query.length < 2 && !found.length && <p className="text-[13px] text-[#143326]/55">두 글자 이상 입력하면 직접 추가할 수 있어요</p>}
         </div>
 
         <button type="submit" disabled={!ready}

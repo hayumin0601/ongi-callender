@@ -3,7 +3,7 @@ import { CalendarDays, Trophy, MessagesSquare, Flame, School, Wand2, Coffee, Loa
 import { toPng } from "html-to-image";
 import {
   C, santa, DAYS, INIT_MSGS, GLOBAL_CSS, Snow, Confetti, makeBurst, Turny, NightHouse,
-  Onboarding, Dashboard, Door, DayModal, CertModal, Ranking, Cheer, ornOf, BASE_SCHOOLS,
+  Onboarding, Dashboard, Door, DayModal, CertModal, Ranking, Cheer, ornOf,
 } from "./ui.jsx";
 import { api, ONLINE, errorText, BAD_WORDS } from "./api.js";
 
@@ -78,7 +78,7 @@ export default function App() {
       {calId ? (
         <CalendarView key={calId} id={calId} session={session} navigate={navigate} toast={showToast} burst={burst} onReset={resetSession} />
       ) : !session ? (
-        <Onboarding schoolNames={BASE_SCHOOLS.map(([n]) => n)} onStart={start} />
+        <Onboarding onStart={start} />
       ) : null}
       <Confetti bursts={bursts} />
       {toast && (
