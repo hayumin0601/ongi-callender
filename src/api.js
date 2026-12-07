@@ -1,5 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
-import { BASE_SCHOOLS } from "./ui.jsx";
+import { START, END, todayKST } from "./config.js";
 
 /* 데이터 계층
  * - VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY 가 있으면: 모든 사용자가 공유하는 온라인 모드
@@ -18,16 +17,21 @@ export function errorText(e) {
   if (m.includes("blocked")) return "고운 말로 다시 적어주세요";
   if (m.includes("too many")) return "잠시 후 다시 시도해 주세요";
   if (m.includes("forbidden")) return "캘린더 주인만 할 수 있어요";
+  if (m.includes("not yet")) return "아직 열 수 없는 창문이에요";
+  if (m.includes("campaign ended")) return "캠페인이 끝났어요. 함께해 줘서 고마워요";
   if (m.includes("invalid")) return "입력한 내용을 다시 확인해 주세요";
   if (m.includes("not found")) return "캘린더를 찾을 수 없어요";
   return "연결이 불안정해요. 잠시 후 다시 시도해 주세요";
 }
 
-/* ---------- 온라인 (Supabase) ---------- */
+/* ---------- 온라인 (Supabase · 라이브러리는 필요할 때 불러옴) ---------- */
 function onlineApi() {
-  const sb = createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  let client;
+  const sb = () => (client ??= import("@supabase/supabase-js").then(({ createClient }) =>
+    createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false } })));
+  sb(); // 첫 화면을 그리는 동안 미리 받아 둠
   const rpc = async (fn, args = {}) => {
-    const { data, error } = await sb.rpc(fn, args);
+    const { data, error } = await (await sb()).rpc(fn, args);
     if (error) throw new Error(error.message);
     return data;
   };
@@ -46,10 +50,10 @@ function onlineApi() {
 
 /* ---------- 로컬 데모 (이 기기에만 저장) ---------- */
 function localApi() {
-  const STORE = "onggi-local-db";
+  const STORE = "onggi-local-db-v2";
   let mem;
   try { mem = JSON.parse(localStorage.getItem(STORE)); } catch { mem = null; }
-  if (!mem) mem = { calendars: {}, cheers: [], feed: [], bumps: {}, seq: 1 };
+  if (!mem) mem = { calendars: {}, cheers: [], feed: [], seq: 1 };
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(mem)); } catch { /* 저장 불가 환경 */ } };
   const later = (v) => new Promise((r) => setTimeout(() => r(JSON.parse(JSON.stringify(v ?? null))), 120));
   const rid = () => Math.random().toString(36).slice(2, 12);
@@ -72,29 +76,36 @@ function localApi() {
     },
     async donate(id, token, day) {
       if (!owns(id, token)) throw new Error("forbidden");
+      const today = todayKST();
+      if (day < START || day > END) throw new Error("invalid day");
+      if (today > END) throw new Error("campaign ended");
+      if (day > today) throw new Error("not yet");
       const c = mem.calendars[id];
-      if (!c.days.includes(day)) { c.days.push(day); mem.feed.push({ school: c.school, at: Date.now() }); }
+      if (!c.days.includes(day)) { c.days.push(day); mem.feed = [...mem.feed.slice(-30), { school: c.school, at: Date.now() }]; }
       save();
       return later({ ok: true });
     },
     async getRanking(school) {
-      // 로컬 모드에서는 다른 학교 참여를 흉내 내 실시간 느낌을 줍니다.
-      const [n] = BASE_SCHOOLS[Math.floor(Math.random() * BASE_SCHOOLS.length)];
-      mem.bumps[n] = (mem.bumps[n] || 0) + 1;
-      mem.feed = [...mem.feed.slice(-30), { school: n, at: Date.now() }];
-      save();
-      const tot = {};
-      BASE_SCHOOLS.forEach(([s, b]) => { tot[s] = b + (mem.bumps[s] || 0); });
-      Object.values(mem.calendars).forEach((c) => { tot[c.school] = (tot[c.school] || 0) + c.days.length; });
-      const ranked = Object.entries(tot)
-        .map(([s, total]) => ({ school: s, total }))
-        .sort((a, b) => b.total - a.total || a.school.localeCompare(b.school, "ko"))
+      const by = {};
+      Object.values(mem.calendars).forEach((c) => {
+        if (!c.days.length) return;
+        const s = (by[c.school] ??= { school: c.school, participants: 0, liters: 0 });
+        s.participants += 1;
+        s.liters += c.days.length;
+      });
+      const ranked = Object.values(by)
+        .sort((a, b) => b.participants - a.participants || b.liters - a.liters || a.school.localeCompare(b.school, "ko"))
         .map((x, i) => ({ ...x, rank: i + 1 }));
-      return later(ranked.filter((x) => x.rank <= 200 || x.school === school));
+      return later(ranked.filter((x) => x.rank <= 100 || x.school === school));
     },
     async getFeed() {
       const last = mem.feed[mem.feed.length - 1];
-      return later({ school: last?.school ?? null, at: last?.at ?? null, calendars: Object.keys(mem.calendars).length });
+      const cals = Object.values(mem.calendars);
+      return later({
+        school: last?.school ?? null, at: last?.at ?? null, today: todayKST(),
+        participants: cals.filter((c) => c.days.length).length,
+        liters: cals.reduce((n, c) => n + c.days.length, 0),
+      });
     },
     async getCheers(id) {
       return later(mem.cheers.filter((c) => c.cal === id && !c.hidden).map(({ id: cid, name, orn, text, at }) => ({ id: cid, name, orn, text, at })));

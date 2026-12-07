@@ -1,10 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { CalendarDays, Trophy, MessagesSquare, Flame, School, Wand2, Coffee, Loader2, Heart, ArrowRight, Info } from "lucide-react";
-import { toPng } from "html-to-image";
-import {
-  C, santa, DAYS, INIT_MSGS, GLOBAL_CSS, Snow, Confetti, makeBurst, Turny, NightHouse,
-  Onboarding, Dashboard, Door, DayModal, CertModal, Ranking, Cheer, ornOf,
-} from "./ui.jsx";
+import { CalendarDays, Trophy, MessagesSquare, Flame, School, Eye, Coffee, Loader2, Heart, ArrowRight, Info } from "lucide-react";
+import { C, santa, won, GLOBAL_CSS } from "./components/theme.js";
+import { Snow, Confetti, makeBurst, Turny, NightHouse, ornOf } from "./components/Decor.jsx";
+import Onboarding from "./components/Onboarding.jsx";
+import Dashboard from "./components/Dashboard.jsx";
+import { TodayCard, CalendarGrid } from "./components/Calendar.jsx";
+import DayModal from "./components/DayModal.jsx";
+import CertModal from "./components/CertModal.jsx";
+import Ranking from "./components/Ranking.jsx";
+import Cheer from "./components/Cheer.jsx";
+import { CONTENT } from "./content.js";
+import { START, END, TOTAL, PERIOD_LABEL, CAMPAIGN, todayKST, diffDays, md, weekday, streakOf, ddayLabel } from "./config.js";
 import { api, ONLINE, errorText, BAD_WORDS } from "./api.js";
 
 /* ---------- 내 캘린더 세션 (이 브라우저에만 저장) ---------- */
@@ -14,7 +20,17 @@ const saveSession = (s) => {
   try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch { /* 저장 불가 */ }
 };
 const calIdOf = (path) => path.match(/^\/c\/([A-Za-z0-9_-]{4,40})\/?$/)?.[1] ?? null;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* 탭이 보일 때만 true (숨겨지면 조회·애니메이션을 쉼) */
+function useVisible() {
+  const [v, setV] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
+  useEffect(() => {
+    const f = () => setV(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, []);
+  return v;
+}
 
 export default function App() {
   const [path, setPath] = useState(() => window.location.pathname);
@@ -22,6 +38,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [bursts, setBursts] = useState([]);
   const toastTimer = useRef(null);
+  const visible = useVisible();
 
   useEffect(() => {
     const f = () => setPath(window.location.pathname);
@@ -72,11 +89,12 @@ export default function App() {
   const resetSession = () => { saveSession(null); setSession(null); navigate("/new"); };
 
   return (
-    <div className="wc-root relative min-h-screen w-full overflow-x-hidden text-[#FBF6EC]" style={{ background: `linear-gradient(180deg, ${C.g1} 0%, ${C.g2} 100%)`, backgroundAttachment: "fixed" }}>
+    <div className={`wc-root relative min-h-screen w-full overflow-x-hidden text-[#FBF6EC] ${visible ? "" : "wc-hidden"}`}
+      style={{ background: `linear-gradient(180deg, ${C.g1} 0%, ${C.g2} 100%)`, backgroundAttachment: "fixed" }}>
       <style>{GLOBAL_CSS}</style>
       <Snow />
       {calId ? (
-        <CalendarView key={calId} id={calId} session={session} navigate={navigate} toast={showToast} burst={burst} onReset={resetSession} />
+        <CalendarView key={calId} id={calId} session={session} navigate={navigate} toast={showToast} burst={burst} onReset={resetSession} visible={visible} />
       ) : !session ? (
         <Onboarding onStart={start} />
       ) : null}
@@ -92,26 +110,35 @@ export default function App() {
 }
 
 /* ---------- 캘린더 화면 (주인 / 친구 방문) ---------- */
-function CalendarView({ id, session, navigate, toast, burst, onReset }) {
+function CalendarView({ id, session, navigate, toast, burst, onReset, visible }) {
   const isOwner = session?.id === id;
   const [cal, setCal] = useState(undefined); // undefined 로딩 · null 없음 · "error" 오류
-  const [opened, setOpened] = useState(() => Array(7).fill(false));
+  const [opened, setOpened] = useState(() => new Set());
+  const [today, setToday] = useState(todayKST);
   const [ranking, setRanking] = useState([]);
+  const [rankLoading, setRankLoading] = useState(true);
+  const [stats, setStats] = useState(null);
   const [cheers, setCheers] = useState([]);
   const [feed, setFeed] = useState("");
   const [tab, setTab] = useState("calendar");
   const [activeDay, setActiveDay] = useState(null);
   const [payState, setPayState] = useState("idle");
-  const [certOpen, setCertOpen] = useState(false);
-  const [demoRunning, setDemoRunning] = useState(false);
+  const [cert, setCert] = useState(null); // null | "earned" | "preview"
   const [confirmReset, setConfirmReset] = useState(false);
   const [reload, setReload] = useState(0);
   const certShown = useRef(false);
-  const busyDays = useRef(new Set());
+  const busy = useRef(new Set());
 
   const ok = cal && typeof cal === "object";
-  const count = opened.filter(Boolean).length;
+  const count = opened.size;
+  const streak = useMemo(() => streakOf(opened, today), [opened, today]);
   const link = `${window.location.origin}/c/${id}`;
+
+  /* 자정이 지나면 '오늘'을 바꿈 (한국 시간) */
+  useEffect(() => {
+    const iv = setInterval(() => setToday((t) => { const n = todayKST(); return n > t ? n : t; }), 60000);
+    return () => clearInterval(iv);
+  }, []);
 
   /* 캘린더 + 응원 불러오기 */
   useEffect(() => {
@@ -123,10 +150,9 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
         if (!alive) return;
         clearTimeout(timer);
         if (!c) { setCal(null); return; }
-        const o = Array(7).fill(false);
-        (c.days || []).forEach((d) => { o[d] = true; });
-        certShown.current = o.every(Boolean);
-        setOpened(o);
+        const s = new Set(c.days || []);
+        certShown.current = s.size >= TOTAL;
+        setOpened(s);
         setCheers(ch || []);
         setCal(c);
       })
@@ -134,47 +160,49 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
     return () => { alive = false; clearTimeout(timer); };
   }, [id, reload]);
 
-  /* 랭킹·피드 주기적 새로고침 */
+  /* 랭킹·피드: 화면이 보일 때만 주기적으로 새로고침 */
   const school = ok ? cal.school : null;
   useEffect(() => {
-    if (!school) return;
+    if (!school || !visible) return;
     let alive = true;
     let lastAt;
     const tick = async () => {
       try {
         const [r, f] = await Promise.all([api.getRanking(school), api.getFeed()]);
         if (!alive) return;
-        setRanking((r || []).map((x) => ({ name: x.school, count: x.total, rank: x.rank })));
-        if (f?.school && f.at !== lastAt) {
-          setFeed(lastAt === undefined ? `최근 ${f.school}에서 온기가 도착했어요` : `방금 ${f.school}에서 1명이 온기를 보냈어요`);
-        } else if (!f?.school) {
-          setFeed("아직 조용해요. 첫 온기의 주인공이 되어보세요");
+        setRanking((r || []).map((x) => ({ name: x.school, participants: x.participants ?? x.total ?? 0, liters: x.liters ?? 0, rank: x.rank })));
+        setRankLoading(false);
+        if (f) {
+          setStats({ participants: f.participants ?? 0, liters: f.liters ?? 0 });
+          if (f.today) setToday((t) => (f.today > t ? f.today : t)); // 기기 시계가 늦어도 서버 날짜를 따름
+          if (f.school && f.at !== lastAt) setFeed(lastAt === undefined ? `최근 ${f.school}에서 온기가 도착했어요` : `방금 ${f.school}에서 온기가 도착했어요`);
+          else if (!f.school) setFeed("아직 조용해요. 첫 온기의 주인공이 되어보세요");
+          lastAt = f.at;
         }
-        lastAt = f?.at;
-      } catch { /* 다음 주기에 다시 시도 */ }
+      } catch { setRankLoading(false); }
     };
     tick();
-    const iv = setInterval(tick, ONLINE ? 10000 : 5200);
+    const iv = setInterval(tick, ONLINE ? 10000 : 6000);
     return () => { alive = false; clearInterval(iv); };
-  }, [school]);
+  }, [school, visible]);
 
-  /* 새 응원 주기적 확인 (친구가 남긴 응원이 내 화면에도 뜨도록) */
+  /* 새 응원 확인 (친구가 남긴 응원이 내 화면에도 뜨도록) */
   useEffect(() => {
-    if (!ok || !ONLINE) return;
+    if (!ok || !ONLINE || !visible) return;
     const iv = setInterval(async () => {
       try {
         const ch = await api.getCheers(id);
-        if (ch) setCheers((prev) => (ch.length !== prev.length || ch[ch.length - 1]?.id !== prev[prev.length - 1]?.id ? ch : prev));
-      } catch { /* 무시 */ }
+        if (ch) setCheers((prev) => (ch.length !== prev.length || ch.at(-1)?.id !== prev.at(-1)?.id ? ch : prev));
+      } catch { /* 다음에 다시 */ }
     }, 15000);
     return () => clearInterval(iv);
-  }, [ok, id]);
+  }, [ok, id, visible]);
 
-  /* 7칸 완주 시 인증서 */
+  /* 전체 완주 시 인증서 */
   useEffect(() => {
-    if (count === 7 && !certShown.current && isOwner) {
+    if (count >= TOTAL && !certShown.current && isOwner) {
       certShown.current = true;
-      const t = setTimeout(() => setCertOpen(true), 1100);
+      const t = setTimeout(() => setCert("earned"), 1100);
       return () => clearTimeout(t);
     }
   }, [count, isOwner]);
@@ -184,22 +212,31 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
     catch { toast(`이 링크를 복사해 주세요 · ${link}`); }
   }, [link, toast]);
 
-  const bumpSchool = (delta) => setRanking((r) => r.map((x) => (x.name === cal.school ? { ...x, count: x.count + delta } : x)));
+  /* 내 학교 순위표를 즉시 반영 (서버 응답 전) */
+  const bumpSchool = (dp, dl) => setRanking((r) => {
+    const has = r.some((x) => x.name === cal.school);
+    const next = has ? r.map((x) => (x.name === cal.school ? { ...x, participants: x.participants + dp, liters: x.liters + dl } : x))
+      : [...r, { name: cal.school, participants: dp, liters: dl }];
+    return next.filter((x) => x.participants > 0);
+  });
 
-  const donate = async (idx, big = true) => {
-    if (!isOwner || opened[idx] || busyDays.current.has(idx)) return;
-    busyDays.current.add(idx);
-    setOpened((o) => { const n = [...o]; n[idx] = true; return n; });
-    bumpSchool(1);
-    burst(big);
+  const donate = async (date) => {
+    if (!isOwner || opened.has(date) || busy.current.has(date)) return;
+    busy.current.add(date);
+    const first = opened.size === 0;
+    setOpened((o) => new Set(o).add(date));
+    bumpSchool(first ? 1 : 0, 1);
+    setStats((s) => s && { participants: s.participants + (first ? 1 : 0), liters: s.liters + 1 });
+    burst(true);
     try {
-      await api.donate(id, session.token, idx);
+      await api.donate(id, session.token, date);
     } catch (e) {
-      setOpened((o) => { const n = [...o]; n[idx] = false; return n; });
-      bumpSchool(-1);
+      setOpened((o) => { const n = new Set(o); n.delete(date); return n; });
+      bumpSchool(first ? -1 : 0, -1);
+      setStats((s) => s && { participants: s.participants - (first ? 1 : 0), liters: s.liters - 1 });
       toast(errorText(e));
     }
-    busyDays.current.delete(idx);
+    busy.current.delete(date);
   };
 
   const pay = () => {
@@ -211,20 +248,17 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
         setActiveDay(null);
         setPayState("idle");
         donate(d);
-        toast(`체험 완료 · 아이의 방 +1℃ · ${cal.school} 참여 +1`);
+        toast(`체험 완료 · ${md(d)} 아이의 방 +1℃`);
       }, 750);
     }, 1000);
   };
 
-  const runDemo = async () => {
-    const todo = opened.map((o, i) => (o ? -1 : i)).filter((i) => i >= 0);
-    if (!todo.length) { setCertOpen(true); return; }
-    setDemoRunning(true);
-    for (let k = 0; k < todo.length; k++) {
-      await donate(todo[k], k === todo.length - 1);
-      await sleep(300);
-    }
-    setDemoRunning(false);
+  /* 창문 클릭 */
+  const onDay = (d) => {
+    if (!d || !isOwner) { toast("창문은 캘린더 주인만 열 수 있어요. 응원을 남겨주세요!"); return; }
+    if (today > END && !opened.has(d)) { toast("캠페인이 끝났어요. 함께해 줘서 고마워요"); return; }
+    if (d > today) { toast(`${md(d)}(${weekday(d)})에 열려요 · ${diffDays(d, today)}일 남았어요`); return; }
+    setActiveDay(d);
   };
 
   const addCheer = async (m) => {
@@ -254,6 +288,7 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
   const saveCert = async (node) => {
     if (!node) return;
     try {
+      const { toPng } = await import("html-to-image"); // 저장할 때만 불러옴
       const url = await toPng(node, { pixelRatio: 3, cacheBust: true, backgroundColor: "#143326", style: { margin: "0", transform: "none" } });
       const a = document.createElement("a");
       a.href = url;
@@ -268,7 +303,13 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
   };
 
   const goTab = (t) => { setTab(t); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const messages = useMemo(() => (cheers.length ? cheers.map((m, i) => ({ ...m, seq: i })) : INIT_MSGS), [cheers]);
+  const messages = useMemo(() => cheers.map((m, i) => ({ ...m, seq: i })), [cheers]);
+  const schoolStat = useMemo(() => {
+    if (!ok) return null;
+    const sorted = [...ranking].sort((a, b) => b.participants - a.participants || b.liters - a.liters || a.name.localeCompare(b.name, "ko"));
+    const i = sorted.findIndex((s) => s.name === cal.school);
+    return i < 0 ? null : { ...sorted[i], rank: i + 1 };
+  }, [ranking, ok, cal]);
 
   /* ---------- 로딩 · 없음 · 오류 ---------- */
   if (cal === undefined) {
@@ -304,6 +345,8 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
     { id: "cheer", label: "응원 방명록", Icon: MessagesSquare },
   ];
   const createOwn = () => navigate(session ? `/c/${session.id}` : "/new");
+  const ctx = { nickname: cal.nickname, school: cal.school, onShare: copyLink, openedCount: count, streak, schoolStat, today };
+  const active = activeDay ? CONTENT[diffDays(activeDay, START)] : null;
 
   return (
     <>
@@ -316,20 +359,26 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
           <a href={session ? `/c/${session.id}` : "/"} onClick={(e) => { e.preventDefault(); createOwn(); }} className="flex min-w-0 items-center gap-2.5">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#F2C97D] text-[#143326] shadow-[0_0_20px_rgba(242,201,125,.45)]"><Flame size={21} /></span>
             <span className="min-w-0">
-              <span className="block truncate text-[16px] font-extrabold">7일간의 온기 캘린더</span>
-              <span className="block text-[12.5px] text-[#FBF6EC]/55">12.19(토) – 12.25(금)</span>
+              <span className="block truncate text-[16px] font-extrabold">{CAMPAIGN}</span>
+              <span className="block text-[12.5px] text-[#FBF6EC]/55">{PERIOD_LABEL}</span>
             </span>
           </a>
           <div className="flex shrink-0 items-center gap-2">
             <span className="hidden items-center gap-1 rounded-full border border-[#FBF6EC]/20 px-3 py-1.5 text-[13px] font-semibold sm:inline-flex"><School size={14} /> {cal.school}</span>
-            <DDay />
+            <span className="rounded-full bg-[#B8322F] px-3 py-1.5 text-[13px] font-extrabold shadow-[0_0_16px_rgba(184,50,47,.5)]">크리스마스 {ddayLabel(today)}</span>
           </div>
         </header>
 
         {isOwner ? (
-          <h1 className="mt-5 text-[24px] font-extrabold leading-[1.2] tracking-[-0.03em] [text-wrap:balance] sm:text-[30px] lg:text-[36px]">
-            내 방 보일러 1도 올릴 때,<br className="sm:hidden" /> <span className="text-[#F2C97D]">아이의 방에도 온기를</span>
-          </h1>
+          <div className="mt-5">
+            <h1 className="text-[24px] font-extrabold leading-[1.2] tracking-[-0.03em] [text-wrap:balance] sm:text-[30px] lg:text-[36px]">
+              내 방 보일러 1도 올릴 때,<br className="sm:hidden" /> <span className="text-[#F2C97D]">아이의 방에도 온기를</span>
+            </h1>
+            <p className="mt-2 flex items-center gap-1.5 text-[13.5px] text-[#FBF6EC]/60">
+              <span className="wc-anim h-1.5 w-1.5 rounded-full bg-[#F2C97D]" style={{ animation: "wc-twinkle 1.6s infinite" }} />
+              {stats?.participants ? `지금까지 ${won(stats.participants)}명이 등유 ${won(stats.liters)}L의 온기를 보냈어요` : "오늘부터 크리스마스까지, 하루 한 칸씩 온기를 보내요"}
+            </p>
+          </div>
         ) : (
           <div className="mt-5 rounded-[24px] border border-[#F2C97D]/30 bg-[#F2C97D]/10 p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
             <div>
@@ -349,24 +398,24 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
         )}
 
         <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,.92fr)] lg:gap-7">
-          <section className={`${tab === "calendar" ? "block" : "hidden"} lg:block`} aria-label="온기 캘린더">
-            <Dashboard count={count} nickname={cal.nickname} school={cal.school} schoolCount={ranking.find((s) => s.name === cal.school)?.count ?? 0} />
-            <div className="mt-6 flex items-end justify-between gap-3">
-              <h2 className="text-[22px] font-extrabold tracking-[-0.02em]">어드벤트 캘린더</h2>
-              <span className="wc-num text-[14px] font-semibold text-[#F2C97D]">{count}/7 열림</span>
-            </div>
-            <p className="mt-1 text-[13.5px] text-[#FBF6EC]/55">{isOwner ? "닫힌 창문을 눌러 오늘의 온기를 열어보세요" : `${santa(cal.nickname)}가 연 창문에 불이 켜져 있어요`}</p>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {DAYS.map((d, i) => (
-                <Door key={d.d} day={d} idx={i} open={opened[i]}
-                  onClick={() => (isOwner ? setActiveDay(i) : toast("창문은 캘린더 주인만 열 수 있어요. 응원을 남겨주세요!"))} />
-              ))}
+          <section className={`${tab === "calendar" ? "block" : "hidden"} space-y-5 lg:block`} aria-label="온기 캘린더">
+            <TodayCard today={today} openedSet={opened} isOwner={isOwner} nickname={cal.nickname} onOpen={onDay} />
+            <Dashboard openedSet={opened} streak={streak} nickname={cal.nickname} school={cal.school} schoolParticipants={schoolStat?.participants ?? 0} isOwner={isOwner} />
+            <div>
+              <div className="flex items-end justify-between gap-3">
+                <h2 className="text-[22px] font-extrabold tracking-[-0.02em]">어드벤트 캘린더</h2>
+                <span className="wc-num text-[14px] font-semibold text-[#F2C97D]">{count}/{TOTAL} 열림</span>
+              </div>
+              <p className="mb-3 mt-1 text-[13.5px] text-[#FBF6EC]/55">
+                {isOwner ? "매일 한 칸씩 열려요. 지난 창문도 크리스마스까지 열 수 있어요" : `${santa(cal.nickname)}가 연 창문에 불이 켜져 있어요`}
+              </p>
+              <CalendarGrid today={today} openedSet={opened} onDay={onDay} />
             </div>
 
-            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2">
               <div className="flex items-center gap-3 rounded-2xl bg-[#FBF6EC]/[.07] p-3">
                 <Turny size={38} />
-                <div className="text-[13.5px] leading-snug"><b className="text-[#F2C97D]">7일 완주 리워드</b><br />한정판 터니 키링 + 산타 인증서</div>
+                <div className="text-[13.5px] leading-snug"><b className="text-[#F2C97D]">{TOTAL}칸 완주 리워드</b><br />한정판 터니 키링 + 산타 인증서</div>
               </div>
               <div className="flex items-center gap-3 rounded-2xl bg-[#FBF6EC]/[.07] p-3">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#8A4B2A]"><Coffee size={20} /></span>
@@ -375,10 +424,10 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
             </div>
 
             {isOwner && (
-              <div className="mt-4 flex justify-center">
-                <button onClick={runDemo} disabled={demoRunning}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-dashed border-[#FBF6EC]/30 px-4 text-[13px] font-semibold text-[#FBF6EC]/70 transition hover:border-[#F2C97D] hover:text-[#F2C97D] disabled:opacity-50">
-                  <Wand2 size={15} /> {count === 7 ? "데모용: 산타 인증서 다시 보기" : "데모용: 7일 한 번에 완주해보기"}
+              <div className="flex justify-center">
+                <button onClick={() => setCert(count >= TOTAL ? "earned" : "preview")}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-dashed border-[#FBF6EC]/30 px-4 text-[13px] font-semibold text-[#FBF6EC]/70 transition hover:border-[#F2C97D] hover:text-[#F2C97D]">
+                  <Eye size={15} /> {count >= TOTAL ? "산타 인증서 다시 보기" : "완주 인증서 미리보기"}
                 </button>
               </div>
             )}
@@ -386,17 +435,17 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
 
           <div className="flex min-w-0 flex-col gap-5">
             <section className={`${tab === "ranking" ? "block" : "hidden"} lg:block`} aria-label="대학 온기 랭킹전">
-              <Ranking schools={ranking} mySchool={cal.school} feed={feed} tag={isOwner ? "우리 학교" : "친구 학교"} />
+              <Ranking schools={ranking} loading={rankLoading} mySchool={cal.school} feed={feed} tag={isOwner ? "우리 학교" : "친구 학교"} />
             </section>
             <section className={`${tab === "cheer" ? "block" : "hidden"} lg:block`} aria-label="응원 방명록">
-              <Cheer messages={messages} isExample={!cheers.length} onAdd={addCheer} onShare={copyLink} onReport={reportCheer} onDelete={deleteCheer}
+              <Cheer messages={messages} onAdd={addCheer} onShare={copyLink} onReport={reportCheer} onDelete={deleteCheer}
                 nickname={cal.nickname} isOwner={isOwner} onCreateOwn={createOwn} />
             </section>
           </div>
         </div>
 
         <footer className="mt-10 space-y-2 text-center text-[12.5px] leading-relaxed text-[#FBF6EC]/45">
-          <p>7일간의 온기 캘린더는 캠페인 기획 쇼케이스입니다. 화면의 결제·기부·리워드 응모는 체험용이며 실제로 처리되지 않아요.</p>
+          <p>{CAMPAIGN}은 캠페인 기획 쇼케이스입니다. 화면의 결제·기부·리워드 응모는 체험용이며 실제로 처리되지 않아요.</p>
           {!ONLINE && <p>오프라인 데모 모드 · 데이터가 이 기기에만 저장돼요.</p>}
           {isOwner && (
             <button onClick={() => (confirmReset ? onReset() : setConfirmReset(true))} onBlur={() => setConfirmReset(false)}
@@ -423,23 +472,14 @@ function CalendarView({ id, session, navigate, toast, burst, onReset }) {
         </div>
       </nav>
 
-      {activeDay !== null && (
-        <DayModal idx={activeDay} opened={opened[activeDay]} payState={payState} onPay={pay}
-          onClose={() => setActiveDay(null)} nickname={cal.nickname} school={cal.school} onShare={copyLink} />
+      {active && (
+        <DayModal c={active} isToday={activeDay === today} opened={opened.has(activeDay)} payState={payState} onPay={pay}
+          onClose={() => setActiveDay(null)} ctx={ctx} />
       )}
-      {certOpen && (
-        <CertModal nickname={cal.nickname} school={cal.school} onClose={() => setCertOpen(false)}
-          onCopy={() => copyLink("인증서 링크를 복사했어요")} onSave={saveCert} />
+      {cert && (
+        <CertModal nickname={cal.nickname} school={cal.school} preview={cert === "preview"} onClose={() => setCert(null)}
+          onCopy={() => copyLink("링크를 복사했어요")} onSave={saveCert} />
       )}
     </>
   );
-}
-
-function DDay() {
-  const label = useMemo(() => {
-    const t = new Date(); t.setHours(0, 0, 0, 0);
-    const diff = Math.round((new Date(t.getFullYear(), 11, 25) - t) / 86400000);
-    return diff > 0 ? `D-${diff}` : diff === 0 ? "D-DAY" : "캠페인 종료";
-  }, []);
-  return <span className="rounded-full bg-[#B8322F] px-3 py-1.5 text-[13px] font-extrabold shadow-[0_0_16px_rgba(184,50,47,.5)]">크리스마스 {label}</span>;
 }

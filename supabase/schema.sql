@@ -1,28 +1,24 @@
--- 7일간의 온기 캘린더 · Supabase 스키마
+-- 7일간의 온기 캘린더 · Supabase 스키마 v2 (12.7 ~ 12.25 매일 한 칸)
 -- Supabase 대시보드 > SQL Editor 에 전체를 붙여넣고 Run 하세요. 여러 번 실행해도 안전합니다.
 --
+-- v1(7일 캘린더)에서 처음 실행하면 단 한 번, 참여 기록과 응원 메시지를 비우고
+-- 날짜 기반 구조로 바꿉니다. (캘린더 자체와 내 캘린더 링크는 그대로 유지)
+--
 -- 보안 구조: 모든 테이블은 RLS로 잠겨 있고(정책 없음 = 직접 접근 불가),
--- 방문자는 아래 함수(RPC)로만 읽고 쓸 수 있습니다. 함수가 입력 길이·금칙어·소유권을 검사합니다.
+-- 방문자는 아래 함수(RPC)로만 읽고 쓸 수 있습니다. 함수가 입력 길이·금칙어·소유권·날짜를 검사합니다.
+
+-- ---------- 캠페인 기간 (src/config.js 와 같게) ----------
+create or replace function public._start() returns date language sql immutable as $$ select date '2026-12-07' $$;
+create or replace function public._end()   returns date language sql immutable as $$ select date '2026-12-25' $$;
+create or replace function public._today() returns date language sql stable as $$ select (now() at time zone 'Asia/Seoul')::date $$;
 
 -- ---------- 테이블 ----------
-create table if not exists public.schools (
-  name text primary key,
-  base int not null default 0            -- 쇼케이스용 초기 수치 (0으로 바꾸면 실제 참여만 집계)
-);
-
 create table if not exists public.calendars (
   id text primary key default substr(replace(gen_random_uuid()::text, '-', ''), 1, 10),
   token uuid not null default gen_random_uuid(),   -- 캘린더 주인만 아는 비밀값 (브라우저에만 저장)
   nickname text not null check (char_length(nickname) between 1 and 10),
   school text not null check (char_length(school) between 2 and 20),
   created_at timestamptz not null default now()
-);
-
-create table if not exists public.donations (      -- 체험 결제 기록 (실제 돈은 오가지 않음)
-  calendar_id text not null references public.calendars(id) on delete cascade,
-  day smallint not null check (day between 0 and 6),
-  created_at timestamptz not null default now(),
-  primary key (calendar_id, day)
 );
 
 create table if not exists public.cheers (
@@ -36,19 +32,32 @@ create table if not exists public.cheers (
   created_at timestamptz not null default now()
 );
 
+-- v1 → v2 업그레이드 (한 번만 실행됨): 요일 번호(0~6) 기록을 지우고 날짜 기록으로, 응원은 0개부터, 학교 초기값 제거
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'donations' and column_name = 'day' and data_type = 'smallint') then
+    drop table public.donations;
+    truncate public.cheers;
+  end if;
+end $$;
+drop table if exists public.schools;
+drop function if exists public.donate(text, text, int);
+
+create table if not exists public.donations (      -- 체험 결제 기록 (실제 돈은 오가지 않음)
+  calendar_id text not null references public.calendars(id) on delete cascade,
+  day date not null check (day between date '2026-12-07' and date '2026-12-25'),
+  created_at timestamptz not null default now(),
+  primary key (calendar_id, day)
+);
+
 create index if not exists cheers_calendar_idx on public.cheers (calendar_id, created_at);
 create index if not exists donations_recent_idx on public.donations (created_at desc);
 create index if not exists calendars_school_idx on public.calendars (school);
 
-alter table public.schools   enable row level security;
 alter table public.calendars enable row level security;
 alter table public.donations enable row level security;
 alter table public.cheers    enable row level security;
-
-insert into public.schools (name, base) values
-  ('연세대', 742), ('고려대', 739), ('서울대', 731), ('성균관대', 726), ('한양대', 720), ('중앙대', 715),
-  ('경희대', 711), ('한국외대', 706), ('이화여대', 702), ('서강대', 698), ('건국대', 694), ('부산대', 690)
-on conflict (name) do nothing;
 
 -- ---------- 내부 도우미 ----------
 create or replace function public._clean(t text) returns text
@@ -86,34 +95,36 @@ create or replace function public.get_calendar(p_id text) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'id', c.id, 'nickname', c.nickname, 'school', c.school,
-    'days', coalesce((select json_agg(d.day order by d.day) from donations d where d.calendar_id = c.id), '[]'::json)
+    'days', coalesce((select json_agg(to_char(d.day, 'YYYY-MM-DD') order by d.day) from donations d where d.calendar_id = c.id), '[]'::json)
   )
   from calendars c where c.id = p_id
 $$;
 
-create or replace function public.donate(p_id text, p_token text, p_day int) returns json
+-- 오늘(한국 시간)까지의 창문만 열 수 있고, 크리스마스가 지나면 닫힙니다.
+create or replace function public.donate(p_id text, p_token text, p_day date) returns json
 language plpgsql security definer set search_path = public as $$
 begin
   if not _owns(p_id, p_token) then raise exception 'forbidden'; end if;
-  if p_day not between 0 and 6 then raise exception 'invalid day'; end if;
+  if p_day < _start() or p_day > _end() then raise exception 'invalid day'; end if;
+  if _today() > _end() then raise exception 'campaign ended'; end if;
+  if p_day > _today() then raise exception 'not yet'; end if;
   insert into donations (calendar_id, day) values (p_id, p_day) on conflict do nothing;
   return json_build_object('ok', true);
 end $$;
 
--- 학교별 합계 = 초기 수치 + 체험 참여 수. 상위 200곳 + 내 학교를 순위와 함께 돌려줍니다.
+-- 학교별 참여자(한 번이라도 온기를 보낸 사람) · 누적 등유(L). 참여한 학교만, 상위 100곳 + 내 학교.
 create or replace function public.get_ranking(p_school text default null) returns json
 language sql stable security definer set search_path = public as $$
-  with counts as (
-    select c.school, count(*)::int as n from donations d join calendars c on c.id = d.calendar_id group by c.school
+  with s as (
+    select c.school, count(distinct d.calendar_id)::int as participants, count(*)::int as liters
+    from donations d join calendars c on c.id = d.calendar_id
+    group by c.school
   ),
-  names as (select name from schools union select distinct school from calendars),
-  totals as (
-    select nm.name as school, coalesce(s.base, 0) + coalesce(ct.n, 0) as total
-    from names nm left join schools s on s.name = nm.name left join counts ct on ct.school = nm.name
-  ),
-  ranked as (select school, total, row_number() over (order by total desc, school) as rank from totals)
-  select coalesce(json_agg(json_build_object('school', school, 'total', total, 'rank', rank) order by rank), '[]'::json)
-  from ranked where rank <= 200 or school = p_school
+  ranked as (
+    select *, row_number() over (order by participants desc, liters desc, school) as rank from s
+  )
+  select coalesce(json_agg(json_build_object('school', school, 'participants', participants, 'liters', liters, 'rank', rank) order by rank), '[]'::json)
+  from ranked where rank <= 100 or school = p_school
 $$;
 
 create or replace function public.get_feed() returns json
@@ -121,7 +132,9 @@ language sql stable security definer set search_path = public as $$
   select json_build_object(
     'school', (select c.school from donations d join calendars c on c.id = d.calendar_id order by d.created_at desc limit 1),
     'at', (select max(created_at) from donations),
-    'calendars', (select count(*) from calendars)
+    'participants', (select count(distinct calendar_id) from donations),
+    'liters', (select count(*) from donations),
+    'today', to_char(_today(), 'YYYY-MM-DD')
   )
 $$;
 
@@ -171,7 +184,7 @@ revoke execute on all functions in schema public from public, anon, authenticate
 grant execute on function
   public.create_calendar(text, text),
   public.get_calendar(text),
-  public.donate(text, text, int),
+  public.donate(text, text, date),
   public.get_ranking(text),
   public.get_feed(),
   public.get_cheers(text),
