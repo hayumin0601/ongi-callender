@@ -4,6 +4,10 @@
 -- v1(7일 캘린더)에서 처음 실행하면 단 한 번, 참여 기록과 응원 메시지를 비우고
 -- 날짜 기반 구조로 바꿉니다. (캘린더 자체와 내 캘린더 링크는 그대로 유지)
 --
+-- v3: 닉네임 + 비밀번호(숫자 4자리)로 어느 기기에서든 내 캘린더에 다시 들어올 수 있어요.
+-- 기존 캘린더·참여 기록·응원은 그대로 두고 열만 추가합니다. 비밀번호는 bcrypt 해시로만 저장돼요.
+-- 비밀번호 없이 만든 예전 캘린더는, 그 브라우저에서 비밀번호를 설정하면 똑같이 로그인할 수 있어요.
+--
 -- 보안 구조: 모든 테이블은 RLS로 잠겨 있고(정책 없음 = 직접 접근 불가),
 -- 방문자는 아래 함수(RPC)로만 읽고 쓸 수 있습니다. 함수가 입력 길이·금칙어·소유권·날짜를 검사합니다.
 
@@ -20,6 +24,15 @@ create table if not exists public.calendars (
   school text not null check (char_length(school) between 2 and 20),
   created_at timestamptz not null default now()
 );
+
+-- v3: 로그인용 열 (비밀번호 해시 · 연속 실패 횟수 · 잠금 시각)
+create extension if not exists pgcrypto with schema extensions;
+alter table public.calendars
+  add column if not exists pin_hash text,
+  add column if not exists pin_fails int not null default 0,
+  add column if not exists pin_locked_until timestamptz;
+-- 비밀번호가 있는 캘린더끼리는 닉네임이 겹칠 수 없어요 (닉네임 = 로그인 아이디)
+create unique index if not exists calendars_login_uq on public.calendars (lower(nickname)) where pin_hash is not null;
 
 create table if not exists public.cheers (
   id bigint generated always as identity primary key,
@@ -74,7 +87,10 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------- 공개 함수 (RPC) ----------
-create or replace function public.create_calendar(p_nickname text, p_school text) returns json
+-- 새 캘린더. p_pin(숫자 4자리)을 주면 닉네임 + 비밀번호로 로그인할 수 있어요.
+-- (p_pin 없이 부르는 예전 화면도 계속 동작하도록 기본값 null)
+drop function if exists public.create_calendar(text, text);
+create or replace function public.create_calendar(p_nickname text, p_school text, p_pin text default null) returns json
 language plpgsql security definer set search_path = public as $$
 declare
   n text := _clean(p_nickname);
@@ -83,18 +99,77 @@ declare
 begin
   if char_length(n) not between 1 and 10 then raise exception 'invalid nickname'; end if;
   if char_length(s) not between 2 and 20 then raise exception 'invalid school'; end if;
+  if p_pin is not null and p_pin !~ '^[0-9]{4}$' then raise exception 'invalid pin'; end if;
   if _bad(n) or _bad(s) then raise exception 'blocked words'; end if;
   if (select count(*) from calendars where created_at > now() - interval '1 minute') > 300 then
     raise exception 'too many requests';
   end if;
-  insert into calendars (nickname, school) values (n, s) returning * into r;
-  return json_build_object('id', r.id, 'token', r.token);
+  if p_pin is not null and exists (select 1 from calendars where lower(nickname) = lower(n) and pin_hash is not null) then
+    raise exception 'nickname taken';
+  end if;
+  insert into calendars (nickname, school, pin_hash)
+    values (n, s, case when p_pin is null then null else extensions.crypt(p_pin, extensions.gen_salt('bf')) end)
+    returning * into r;
+  return json_build_object('id', r.id, 'token', r.token, 'nickname', r.nickname);
+exception when unique_violation then
+  raise exception 'nickname taken';
+end $$;
+
+-- 닉네임 + 비밀번호로 다시 들어오기 → 같은 캘린더의 {id, token}
+-- 5번 연속 틀리면 잠시 잠겨요 (5분부터 시작해 최대 1시간). 틀린 횟수가 남도록 예외 대신 결과로 알려 줘요.
+create or replace function public.login(p_nickname text, p_pin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  n text := _clean(p_nickname);
+  r calendars;
+  f int;
+begin
+  if char_length(n) not between 1 and 10 or coalesce(p_pin, '') !~ '^[0-9]{4}$' then
+    return json_build_object('error', 'wrong');
+  end if;
+  select * into r from calendars where lower(nickname) = lower(n) and pin_hash is not null for update;
+  if not found then return json_build_object('error', 'wrong'); end if;
+  if r.pin_locked_until > now() then
+    return json_build_object('error', 'locked', 'minutes', ceil(extract(epoch from r.pin_locked_until - now()) / 60)::int);
+  end if;
+  if r.pin_hash = extensions.crypt(p_pin, r.pin_hash) then
+    update calendars set pin_fails = 0, pin_locked_until = null where id = r.id;
+    return json_build_object('id', r.id, 'token', r.token, 'nickname', r.nickname);
+  end if;
+  f := r.pin_fails + 1;
+  if f % 5 = 0 then
+    update calendars set pin_fails = f, pin_locked_until = now() + least(f / 5, 12) * interval '5 minutes' where id = r.id;
+    return json_build_object('error', 'locked', 'minutes', least(f / 5, 12) * 5);
+  end if;
+  update calendars set pin_fails = f where id = r.id;
+  return json_build_object('error', 'wrong', 'left', 5 - f % 5);
+end $$;
+
+-- 캘린더 주인이 닉네임·비밀번호를 정하거나 바꿔요 (비밀번호 없이 만든 예전 캘린더도 여기서 설정)
+create or replace function public.set_credentials(p_id text, p_token text, p_nickname text, p_pin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  n text := _clean(p_nickname);
+begin
+  if not _owns(p_id, p_token) then raise exception 'forbidden'; end if;
+  if char_length(n) not between 1 and 10 then raise exception 'invalid nickname'; end if;
+  if coalesce(p_pin, '') !~ '^[0-9]{4}$' then raise exception 'invalid pin'; end if;
+  if _bad(n) then raise exception 'blocked words'; end if;
+  if exists (select 1 from calendars where lower(nickname) = lower(n) and pin_hash is not null and id <> p_id) then
+    raise exception 'nickname taken';
+  end if;
+  update calendars
+    set nickname = n, pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf')), pin_fails = 0, pin_locked_until = null
+    where id = p_id;
+  return json_build_object('ok', true, 'nickname', n);
+exception when unique_violation then
+  raise exception 'nickname taken';
 end $$;
 
 create or replace function public.get_calendar(p_id text) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
-    'id', c.id, 'nickname', c.nickname, 'school', c.school,
+    'id', c.id, 'nickname', c.nickname, 'school', c.school, 'has_pin', c.pin_hash is not null,
     'days', coalesce((select json_agg(to_char(d.day, 'YYYY-MM-DD') order by d.day) from donations d where d.calendar_id = c.id), '[]'::json)
   )
   from calendars c where c.id = p_id
@@ -182,7 +257,9 @@ end $$;
 revoke all on all tables in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
-  public.create_calendar(text, text),
+  public.create_calendar(text, text, text),
+  public.login(text, text),
+  public.set_credentials(text, text, text, text),
   public.get_calendar(text),
   public.donate(text, text, date),
   public.get_ranking(text),
@@ -192,3 +269,6 @@ grant execute on function
   public.report_cheer(bigint),
   public.delete_cheer(text, text, bigint)
 to anon, authenticated;
+
+-- API가 새 함수를 바로 알아보도록
+notify pgrst, 'reload schema';

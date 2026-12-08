@@ -12,9 +12,20 @@ export const ONLINE = Boolean(URL_ && KEY);
 
 export const BAD_WORDS = /(시발|씨발|ㅅㅂ|ㅆㅂ|병신|ㅂㅅ|좆|개새|지랄|fuck|shit)/i;
 
+export const PIN_RE = /^[0-9]{4}$/;
+
 export function errorText(e) {
   const m = String(e?.message || e || "");
   if (m.includes("blocked")) return "고운 말로 다시 적어 주세요";
+  if (m.includes("nickname taken")) return "이미 누가 쓰고 있는 닉네임이에요. 다른 닉네임을 적어 주세요";
+  if (m.includes("invalid pin")) return "비밀번호는 숫자 4자리로 정해 주세요";
+  const lock = m.match(/^locked:(\d+)/);
+  if (lock) return `비밀번호를 여러 번 틀렸어요. ${lock[1]}분 뒤에 다시 시도해 주세요`;
+  const wrong = m.match(/^wrong:(\d*)/);
+  if (wrong) {
+    const left = Number(wrong[1]);
+    return `닉네임 또는 비밀번호가 맞지 않아요${left && left <= 2 ? ` · ${left}번 더 틀리면 잠시 잠겨요` : ""}`;
+  }
   if (m.includes("too many")) return "잠시 후 다시 시도해 주세요";
   if (m.includes("forbidden")) return "캘린더 주인만 할 수 있어요";
   if (m.includes("not yet")) return "아직 열 수 없는 창문이에요";
@@ -22,6 +33,13 @@ export function errorText(e) {
   if (m.includes("invalid")) return "입력한 내용을 다시 확인해 주세요";
   if (m.includes("not found")) return "캘린더를 찾을 수 없어요";
   return "연결이 불안정해요. 잠시 후 다시 시도해 주세요";
+}
+
+/* 로그인 실패는 서버가 결과로 알려 줌 (틀린 횟수를 남기려고 예외 대신) → 여기서 오류로 바꿈 */
+function loginResult(r) {
+  if (r?.error === "locked") throw new Error(`locked:${r.minutes ?? 5}`);
+  if (r?.error || !r?.token) throw new Error(`wrong:${r?.left ?? ""}`);
+  return r;
 }
 
 /* ---------- 온라인 (Supabase · 라이브러리는 필요할 때 불러옴) ---------- */
@@ -36,7 +54,9 @@ function onlineApi() {
     return data;
   };
   return {
-    createCalendar: (nickname, school) => rpc("create_calendar", { p_nickname: nickname, p_school: school }),
+    createCalendar: (nickname, school, pin) => rpc("create_calendar", { p_nickname: nickname, p_school: school, p_pin: pin }),
+    login: async (nickname, pin) => loginResult(await rpc("login", { p_nickname: nickname, p_pin: pin })),
+    setCredentials: (id, token, nickname, pin) => rpc("set_credentials", { p_id: id, p_token: token, p_nickname: nickname, p_pin: pin }),
     getCalendar: (id) => rpc("get_calendar", { p_id: id }),
     donate: (id, token, day) => rpc("donate", { p_id: id, p_token: token, p_day: day }),
     getRanking: (school) => rpc("get_ranking", { p_school: school ?? null }),
@@ -59,20 +79,50 @@ function localApi() {
   const rid = () => Math.random().toString(36).slice(2, 12);
   const clean = (t) => String(t || "").replace(/\s+/g, " ").trim();
   const owns = (id, token) => mem.calendars[id]?.token === token;
+  // 로컬 데모라 비밀번호를 그대로 둠 (온라인에서는 서버가 bcrypt 해시로만 저장)
+  const byLogin = (n, except) => Object.values(mem.calendars).find((c) => c.pin && c.id !== except && c.nickname.toLowerCase() === n.toLowerCase());
 
   return {
-    async createCalendar(nickname, school) {
+    async createCalendar(nickname, school, pin) {
       const n = clean(nickname), s = clean(school);
       if (!n || n.length > 10 || s.length < 2 || s.length > 20) throw new Error("invalid");
+      if (pin != null && !PIN_RE.test(pin)) throw new Error("invalid pin");
       if (BAD_WORDS.test(n + s)) throw new Error("blocked");
+      if (pin != null && byLogin(n)) throw new Error("nickname taken");
       const id = rid(), token = rid() + rid();
-      mem.calendars[id] = { id, token, nickname: n, school: s, days: [] };
+      mem.calendars[id] = { id, token, nickname: n, school: s, days: [], pin: pin ?? null, fails: 0, lockedUntil: 0 };
       save();
-      return later({ id, token });
+      return later({ id, token, nickname: n });
+    },
+    async login(nickname, pin) {
+      const n = clean(nickname);
+      const c = n && PIN_RE.test(pin || "") ? byLogin(n) : null;
+      let r = { error: "wrong" };
+      if (c && c.lockedUntil > Date.now()) r = { error: "locked", minutes: Math.ceil((c.lockedUntil - Date.now()) / 60000) };
+      else if (c && c.pin === pin) { c.fails = 0; c.lockedUntil = 0; r = { id: c.id, token: c.token, nickname: c.nickname }; }
+      else if (c) {
+        c.fails = (c.fails || 0) + 1;
+        const m = Math.min(c.fails / 5, 12) * 5;
+        if (c.fails % 5 === 0) { c.lockedUntil = Date.now() + m * 60000; r = { error: "locked", minutes: m }; }
+        else r = { error: "wrong", left: 5 - (c.fails % 5) };
+      }
+      save();
+      return loginResult(await later(r));
+    },
+    async setCredentials(id, token, nickname, pin) {
+      if (!owns(id, token)) throw new Error("forbidden");
+      const n = clean(nickname);
+      if (!n || n.length > 10) throw new Error("invalid");
+      if (!PIN_RE.test(pin || "")) throw new Error("invalid pin");
+      if (BAD_WORDS.test(n)) throw new Error("blocked");
+      if (byLogin(n, id)) throw new Error("nickname taken");
+      Object.assign(mem.calendars[id], { nickname: n, pin, fails: 0, lockedUntil: 0 });
+      save();
+      return later({ ok: true, nickname: n });
     },
     async getCalendar(id) {
       const c = mem.calendars[id];
-      return later(c ? { id, nickname: c.nickname, school: c.school, days: [...c.days].sort() } : null);
+      return later(c ? { id, nickname: c.nickname, school: c.school, has_pin: Boolean(c.pin), days: [...c.days].sort() } : null);
     },
     async donate(id, token, day) {
       if (!owns(id, token)) throw new Error("forbidden");

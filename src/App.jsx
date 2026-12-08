@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { CalendarDays, Trophy, MessagesSquare, Flame, School, Loader2, Heart, ArrowRight, Info } from "lucide-react";
+import { CalendarDays, Trophy, MessagesSquare, Flame, School, Loader2, Heart, ArrowRight, Info, KeyRound, LogIn } from "lucide-react";
 import { C, santa, won, josa, GLOBAL_CSS } from "./components/theme.js";
 import { Snow, Confetti, makeBurst, NightHouse, ornOf } from "./components/Decor.jsx";
 import Onboarding from "./components/Onboarding.jsx";
@@ -10,16 +10,12 @@ import CertModal from "./components/CertModal.jsx";
 import Ranking from "./components/Ranking.jsx";
 import Cheer from "./components/Cheer.jsx";
 import Reward from "./components/Reward.jsx";
+import { CredentialsModal } from "./components/Account.jsx";
+import { loadSession, saveSession } from "./session.js";
 import { CONTENT } from "./content.js";
 import { START, END, TOTAL, PERIOD_LABEL, CAMPAIGN, todayKST, diffDays, md, weekday, streakOf, ddayLabel, byLiters } from "./config.js";
 import { api, ONLINE, errorText, BAD_WORDS } from "./api.js";
 
-/* ---------- 내 캘린더 세션 (이 브라우저에만 저장) ---------- */
-const SESSION_KEY = "onggi-session";
-const loadSession = () => { try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch { return null; } };
-const saveSession = (s) => {
-  try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch { /* 저장 불가 */ }
-};
 const calIdOf = (path) => path.match(/^\/c\/([A-Za-z0-9_-]{4,40})\/?$/)?.[1] ?? null;
 
 /* 탭이 보일 때만 true (숨겨지면 조회·애니메이션을 쉼) */
@@ -67,27 +63,24 @@ export default function App() {
 
   const calId = calIdOf(path);
   const wantsNew = path === "/new";
+  const wantsLogin = path === "/login";
 
-  // 주소 정리: 내 캘린더가 있으면 첫 화면 대신 내 캘린더로
+  // 주소 정리: 이번 접속에서 들어온 캘린더가 있으면 첫 화면 대신 내 캘린더로
   useEffect(() => {
     if (!calId && session) navigate(`/c/${session.id}`, true);
-    else if (!calId && !wantsNew && path !== "/") navigate("/", true);
-  }, [calId, session, wantsNew, path, navigate]);
+    else if (!calId && !wantsNew && !wantsLogin && path !== "/") navigate("/", true);
+  }, [calId, session, wantsNew, wantsLogin, path, navigate]);
 
-  const start = async (nickname, school) => {
-    try {
-      const r = await api.createCalendar(nickname, school);
-      const s = { id: r.id, token: r.token };
-      saveSession(s);
-      setSession(s);
-      navigate(`/c/${r.id}`);
-    } catch (e) {
-      showToast(errorText(e));
-      throw e;
-    }
+  // 새로 만들었거나 닉네임 + 비밀번호로 들어왔을 때
+  const enter = (s) => {
+    saveSession(s);
+    setSession(s);
+    navigate(`/c/${s.id}`);
   };
 
-  const resetSession = () => { saveSession(null); setSession(null); navigate("/new"); };
+  const logout = () => { saveSession(null, session); setSession(null); navigate("/"); };
+  // 닉네임·비밀번호를 정하거나 바꿨을 때 (예전 방식 세션은 이때 새 방식으로 옮겨짐)
+  const updateSession = (s) => { saveSession(s); setSession(s); };
 
   return (
     <div className={`wc-root relative min-h-screen w-full overflow-x-clip text-[#FBF6EC] ${visible ? "" : "wc-hidden"}`}
@@ -95,9 +88,10 @@ export default function App() {
       <style>{GLOBAL_CSS}</style>
       <Snow />
       {calId ? (
-        <CalendarView key={calId} id={calId} session={session} navigate={navigate} toast={showToast} burst={burst} onReset={resetSession} visible={visible} />
+        <CalendarView key={calId} id={calId} session={session} navigate={navigate} toast={showToast} burst={burst}
+          onLogout={logout} onCredentials={updateSession} visible={visible} />
       ) : !session ? (
-        <Onboarding onStart={start} />
+        <Onboarding key={path} onEnter={enter} initialMode={wantsLogin ? "login" : wantsNew ? "new" : undefined} />
       ) : null}
       <Confetti bursts={bursts} />
       {toast && (
@@ -111,7 +105,7 @@ export default function App() {
 }
 
 /* ---------- 캘린더 화면 (주인 / 친구 방문) ---------- */
-function CalendarView({ id, session, navigate, toast, burst, onReset, visible }) {
+function CalendarView({ id, session, navigate, toast, burst, onLogout, onCredentials, visible }) {
   const isOwner = session?.id === id;
   const [cal, setCal] = useState(undefined); // undefined 로딩 · null 없음 · "error" 오류
   const [opened, setOpened] = useState(() => new Set());
@@ -125,7 +119,8 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
   const [activeDay, setActiveDay] = useState(null);
   const [payState, setPayState] = useState("idle");
   const [cert, setCert] = useState(null); // null | "earned" | "preview"
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [credOpen, setCredOpen] = useState(false);
   const [reload, setReload] = useState(0);
   const certShown = useRef(false);
   const busy = useRef(new Set());
@@ -286,6 +281,15 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
     catch (e) { toast(errorText(e)); }
   };
 
+  const saveCredentials = async (nickname, pin) => {
+    const r = await api.setCredentials(id, session.token, nickname, pin);
+    const nick = r?.nickname || nickname;
+    setCal((c) => ({ ...c, nickname: nick, has_pin: true }));
+    onCredentials({ id, token: session.token, nickname: nick });
+    setCredOpen(false);
+    toast(ok && cal.has_pin ? "닉네임과 비밀번호를 바꿨어요" : "비밀번호를 설정했어요 · 이제 어느 기기에서든 이어서 할 수 있어요");
+  };
+
   const saveCert = async (node) => {
     if (!node) return;
     try {
@@ -336,6 +340,11 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
           className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#B8322F] text-[16px] font-bold text-white">
           {session ? "내 캘린더로 가기" : "내 온기 캘린더 만들기"} <ArrowRight size={18} />
         </button>
+        {!session && (
+          <button onClick={() => navigate("/login")} className="mt-2 h-11 text-[14px] font-semibold text-[#FBF6EC]/65 underline-offset-4 hover:underline">
+            이미 만들었다면 · 닉네임으로 이어서 하기
+          </button>
+        )}
       </div>
     );
   }
@@ -386,6 +395,20 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
               내 방 보일러 1도 올릴 때,<br className="sm:hidden" /> <span className="text-[#F2C97D]">아이의 방에도 온기를</span>
             </h1>
             <div className="mt-2">{live}</div>
+            {cal.has_pin === false && (
+              <div className="mt-4 flex flex-col gap-3 rounded-[22px] border border-[#F2C97D]/35 bg-[#F2C97D]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#F2C97D] text-[#143326]"><KeyRound size={19} /></span>
+                  <div>
+                    <p className="text-[15px] font-extrabold">비밀번호를 설정해 주세요</p>
+                    <p className="mt-0.5 text-[13px] leading-snug text-[#FBF6EC]/65">지금은 이 브라우저에서만 열려요. 비밀번호 4자리를 정하면 어느 기기에서든 닉네임으로 이어서 할 수 있어요.</p>
+                  </div>
+                </div>
+                <button onClick={() => setCredOpen(true)} className="h-11 shrink-0 rounded-2xl bg-[#F2C97D] px-4 text-[14px] font-bold text-[#143326] transition hover:brightness-105 active:scale-[.98]">
+                  비밀번호 설정하기
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="mt-5 rounded-[24px] border border-[#F2C97D]/30 bg-[#F2C97D]/10 p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
@@ -394,6 +417,12 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
                 <span className="text-[#F2C97D]">{santa(cal.nickname)}</span>의 온기 캘린더에 <span className="whitespace-nowrap">놀러 왔어요</span>
               </h1>
               <p className="mt-1 text-[14px] text-[#FBF6EC]/70">응원을 남기면 친구의 트리에 오너먼트가 달려요.</p>
+              {!session && (
+                <button onClick={() => navigate("/login")}
+                  className="mt-2 inline-flex items-center gap-1.5 text-left text-[13px] font-semibold text-[#F2C97D]/85 underline-offset-4 transition hover:text-[#F2C97D] hover:underline">
+                  <LogIn size={14} className="shrink-0" /> 내 캘린더인가요? 닉네임·비밀번호로 이어서 하기
+                </button>
+              )}
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-0 sm:flex sm:shrink-0">
               <button onClick={() => { setTab("cheer"); document.getElementById("cheer")?.scrollIntoView({ behavior: "smooth" }); }}
@@ -440,10 +469,19 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
           <p>{josa(CAMPAIGN, "은", "는")} 캠페인 기획 쇼케이스입니다. 화면의 결제·기부·리워드 응모는 체험용이며 실제로 처리되지 않아요.</p>
           {!ONLINE && <p>오프라인 데모 모드 · 데이터가 이 기기에만 저장돼요.</p>}
           {isOwner && (
-            <button onClick={() => (confirmReset ? onReset() : setConfirmReset(true))} onBlur={() => setConfirmReset(false)}
-              className="h-11 rounded-full px-4 text-[12.5px] font-semibold text-[#FBF6EC]/55 underline-offset-4 hover:underline">
-              {confirmReset ? "한 번 더 누르면 이 기기에서 새 캘린더를 시작해요" : "이 기기에서 새 캘린더 시작하기"}
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-x-1">
+              {cal.has_pin !== false && (
+                <button onClick={() => setCredOpen(true)} className="h-11 rounded-full px-3 text-[12.5px] font-semibold text-[#FBF6EC]/55 underline-offset-4 hover:underline">
+                  닉네임·비밀번호 바꾸기
+                </button>
+              )}
+              <button onClick={() => (confirmLogout ? onLogout() : setConfirmLogout(true))} onBlur={() => setConfirmLogout(false)}
+                className={`h-11 rounded-full px-3 text-[12.5px] font-semibold underline-offset-4 hover:underline ${confirmLogout ? "text-[#F2C97D]" : "text-[#FBF6EC]/55"}`}>
+                {!confirmLogout ? "로그아웃"
+                  : cal.has_pin === false ? "비밀번호가 없어서 다시 들어올 수 없어요 · 한 번 더 누르면 로그아웃"
+                  : "한 번 더 누르면 로그아웃돼요 · 닉네임과 비밀번호로 다시 들어올 수 있어요"}
+              </button>
+            </div>
           )}
         </footer>
       </div>
@@ -467,6 +505,9 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
       {active && (
         <DayModal key={activeDay} c={active} isToday={activeDay === today} opened={opened.has(activeDay)} payState={payState} onPay={pay}
           onClose={() => setActiveDay(null)} ctx={ctx} />
+      )}
+      {credOpen && (
+        <CredentialsModal nickname={cal.nickname} hasPin={cal.has_pin !== false} onSave={saveCredentials} onClose={() => setCredOpen(false)} />
       )}
       {cert && (
         <CertModal nickname={cal.nickname} school={cal.school} preview={cert === "preview"} onClose={() => setCert(null)}
