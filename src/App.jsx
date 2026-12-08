@@ -90,7 +90,7 @@ export default function App() {
   const resetSession = () => { saveSession(null); setSession(null); navigate("/new"); };
 
   return (
-    <div className={`wc-root relative min-h-screen w-full overflow-x-hidden text-[#FBF6EC] ${visible ? "" : "wc-hidden"}`}
+    <div className={`wc-root relative min-h-screen w-full overflow-x-clip text-[#FBF6EC] ${visible ? "" : "wc-hidden"}`}
       style={{ background: `linear-gradient(180deg, ${C.g1} 0%, ${C.g2} 100%)`, backgroundAttachment: "fixed" }}>
       <style>{GLOBAL_CSS}</style>
       <Snow />

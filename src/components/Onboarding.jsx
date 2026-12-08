@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { CalendarDays, Search, Plus, ArrowRight, Gift, Coffee } from "lucide-react";
+import { CalendarDays, Search, Plus, ArrowRight, Gift, Coffee, ChevronDown } from "lucide-react";
 import { TOP_SCHOOLS, searchSchools, exactSchool, SCHOOLS } from "../schools.js";
 import { PERIOD_LABEL, CAMPAIGN, KEYRING_WINNERS } from "../config.js";
 import { api } from "../api.js";
 import { won } from "./theme.js";
 import { NightHouse, ShowcaseNote } from "./Decor.jsx";
+import Why from "./Why.jsx";
 
 /* ---------- 온보딩 ---------- */
 export default function Onboarding({ onStart }) {
@@ -37,16 +38,17 @@ export default function Onboarding({ onStart }) {
   };
 
   return (
-    <div className={`relative z-10 mx-auto flex min-h-screen w-full max-w-[460px] flex-col justify-center px-5 py-8 transition-all duration-500 ${leaving ? "scale-[.97] opacity-0" : "opacity-100"}`}>
+    <div className={`relative z-10 mx-auto w-full max-w-[460px] px-5 py-8 transition-all duration-500 lg:grid lg:max-w-[1120px] lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-16 lg:px-10 lg:py-16 ${leaving ? "scale-[.97] opacity-0" : "opacity-100"}`}>
+      <div>
       <div className="wc-anim" style={{ animation: "wc-rise .7s ease-out both" }}>
-        <NightHouse className="mx-auto w-full max-w-[360px]" />
-        <div className="mt-5 text-center">
+        <NightHouse className="mx-auto w-full max-w-[360px] lg:mx-0 lg:max-w-[400px]" />
+        <div className="mt-5 text-center lg:text-left">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C97D]/40 bg-[#F2C97D]/10 px-3 py-1 text-[13px] font-semibold text-[#F2C97D]">
             <CalendarDays size={14} /> {PERIOD_LABEL} · 크리스마스까지 매일 한 칸
           </span>
-          <h1 className="mt-3 text-[40px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#FBF6EC]">{CAMPAIGN}</h1>
-          <p className="mt-3 text-[16px] leading-relaxed text-[#FBF6EC]/75">내 방 보일러 1도 올릴 때,<br /><b className="font-bold text-[#F2C97D]">아이의 방에도 온기를</b></p>
-          <p className="mt-3 flex min-h-5 items-center justify-center gap-1.5 text-[13.5px] text-[#FBF6EC]/65" aria-live="polite">
+          <h1 className="mt-3 text-[40px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#FBF6EC] lg:text-[54px]">{CAMPAIGN}</h1>
+          <p className="mt-3 text-[16px] leading-relaxed text-[#FBF6EC]/75 lg:text-[18px]">내 방 보일러 1도 올릴 때,<br /><b className="font-bold text-[#F2C97D]">아이의 방에도 온기를</b></p>
+          <p className="mt-3 flex min-h-5 items-center justify-center gap-1.5 text-[13.5px] text-[#FBF6EC]/65 lg:justify-start" aria-live="polite">
             {stats && (
               <>
                 <span className="wc-anim h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2C97D]" style={{ animation: "wc-twinkle 1.6s infinite" }} />
@@ -55,14 +57,25 @@ export default function Onboarding({ onStart }) {
               </>
             )}
           </p>
-          <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[12.5px] font-semibold">
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[12.5px] font-semibold lg:justify-start">
             <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF6EC]/10 px-2.5 py-1 text-[#FBF6EC]/80"><Gift size={13} className="text-[#F2C97D]" /> 완주하면 터니 키링 추첨 {won(KEYRING_WINNERS)}명</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF6EC]/10 px-2.5 py-1 text-[#FBF6EC]/80"><Coffee size={13} className="text-[#F2C97D]" /> TOP 3 대학 핫초코 트럭</span>
           </div>
+          <a href="#wc-start" onClick={(e) => { e.preventDefault(); document.getElementById("wc-start")?.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => document.getElementById("wc-nick")?.focus({ preventScroll: true }), 500); }}
+            className="mt-4 inline-flex items-center gap-1 text-[13px] font-semibold text-[#FBF6EC]/55 underline-offset-4 transition hover:text-[#FBF6EC] hover:underline lg:hidden">
+            바로 시작하기 <ChevronDown size={15} />
+          </a>
         </div>
       </div>
+      <Why />
+      </div>
 
-      <form onSubmit={submit} className="wc-anim mt-6 rounded-[28px] bg-[#FBF6EC] p-5 text-[#143326] shadow-[0_20px_60px_rgba(0,0,0,.35)]" style={{ animation: "wc-rise .7s ease-out .12s both" }}>
+      <div id="wc-start" className="scroll-mt-6 lg:sticky lg:top-10">
+      <form onSubmit={submit} className="wc-anim mt-8 rounded-[28px] bg-[#FBF6EC] p-5 text-[#143326] shadow-[0_20px_60px_rgba(0,0,0,.35)] lg:mt-0" style={{ animation: "wc-rise .7s ease-out .12s both" }}>
+        <div className="mb-4">
+          <div className="text-[19px] font-extrabold tracking-[-0.02em]">지금 시작해요</div>
+          <p className="mt-0.5 text-[13px] text-[#143326]/55">크리스마스까지 하루 한 칸, 함께해요</p>
+        </div>
         <label htmlFor="wc-nick" className="text-[14px] font-bold">내 닉네임</label>
         <input id="wc-nick" value={nick} maxLength={10} onChange={(e) => setNick(e.target.value)} placeholder="예: 겨울산타"
           className="mt-2 h-12 w-full rounded-2xl border border-[#143326]/15 bg-white px-4 text-[16px] outline-none transition focus:border-[#B8322F] focus:ring-4 focus:ring-[#B8322F]/15" />
@@ -101,6 +114,7 @@ export default function Onboarding({ onStart }) {
         </p>
       </form>
       <ShowcaseNote className="mt-4" />
+      </div>
     </div>
   );
 }
