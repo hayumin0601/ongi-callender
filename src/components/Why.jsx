@@ -1,4 +1,4 @@
-/* 첫 화면 '왜 온기 캘린더인가요' — 캠페인의 이유를 짧게 전하는 섹션
+/* 첫 화면 캠페인 의도 섹션 — 이 캘린더를 하는 이유를 짧게 전해요
  * 숫자는 매일 퀴즈(src/content.js)와 같은 출처를 씁니다. */
 import React from "react";
 import { Sparkles, Flame, School } from "lucide-react";
@@ -19,10 +19,7 @@ const WAYS = [
 export default function Why() {
   return (
     <section aria-labelledby="wc-why" className="wc-anim mt-10 lg:mt-14" style={{ animation: "wc-rise .7s ease-out .08s both" }}>
-      <div className="flex items-center gap-2.5 text-[12.5px] font-bold tracking-[0.06em] text-[#F2C97D]">
-        <span className="h-px w-7 bg-[#F2C97D]/60" /> 왜 온기 캘린더인가요
-      </div>
-      <h2 id="wc-why" className="mt-3 text-[27px] font-extrabold leading-[1.28] tracking-[-0.025em] text-[#FBF6EC] lg:text-[34px]">
+      <h2 id="wc-why" className="text-[27px] font-extrabold leading-[1.28] tracking-[-0.025em] text-[#FBF6EC] lg:text-[34px]">
         카드는 마음을 전하고,<br />온기 캘린더는 <span className="text-[#F2C97D]">온도</span>를 전해요
       </h2>
       <p className="mt-4 text-[15.5px] leading-[1.75] text-[#FBF6EC]/70 lg:max-w-[560px] lg:text-[16.5px]">
