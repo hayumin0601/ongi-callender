@@ -113,7 +113,7 @@ export function TodayCard({ today, openedSet, isOwner, nickname, onOpen }) {
               ) : (
                 <button onClick={() => onOpen(today)}
                   className="flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl bg-[#B8322F] text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(184,50,47,.3)] transition hover:brightness-110 active:scale-[.98]">
-                  오늘의 온기 열기 <ArrowRight size={17} />
+                  퀴즈 풀고 온기 보내기 <ArrowRight size={17} />
                 </button>
               )
             ) : (

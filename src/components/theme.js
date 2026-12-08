@@ -27,6 +27,7 @@ export const GLOBAL_CSS = `
 @keyframes wc-spin{to{transform:rotate(360deg)}}
 @keyframes wc-ring{0%,100%{box-shadow:0 0 0 2px #F2C97D,0 0 12px rgba(242,201,125,.45)}50%{box-shadow:0 0 0 2px #F2C97D,0 0 26px rgba(242,201,125,.9)}}
 @keyframes wc-shine{from{transform:translateX(-120%) skewX(-20deg)}to{transform:translateX(260%) skewX(-20deg)}}
+@keyframes wc-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
 .wc-door{transform-origin:left center;transform-style:preserve-3d;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
 .wc-closed:hover .wc-door,.wc-closed:focus-visible .wc-door{transform:rotateY(-14deg)}
 .wc-open .wc-door{transform:rotateY(-104deg);opacity:0;pointer-events:none;transition:transform .9s cubic-bezier(.2,.8,.2,1),opacity .35s ease .55s}

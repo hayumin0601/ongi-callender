@@ -465,7 +465,7 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
       </nav>
 
       {active && (
-        <DayModal c={active} isToday={activeDay === today} opened={opened.has(activeDay)} payState={payState} onPay={pay}
+        <DayModal key={activeDay} c={active} isToday={activeDay === today} opened={opened.has(activeDay)} payState={payState} onPay={pay}
           onClose={() => setActiveDay(null)} ctx={ctx} />
       )}
       {cert && (

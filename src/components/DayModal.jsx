@@ -1,10 +1,20 @@
-/* 오늘의 온기 열기 모달 + 간편결제 체험 */
-import React, { useEffect } from "react";
-import { X, Check, Flame, Fingerprint, Loader2 } from "lucide-react";
+/* 오늘의 온기 열기 모달: 온기 퀴즈 → (정답) → 보너스 콘텐츠 + 간편결제 체험 */
+import React, { useEffect, useState } from "react";
+import { X, Check, Flame, Fingerprint, Loader2, Lock, Gift } from "lucide-react";
 import DayContent from "./DayContent.jsx";
+import DailyQuiz from "./DailyQuiz.jsx";
 import { md, weekday, TOTAL } from "../config.js";
 
+/* 맞힌 퀴즈는 기기에 기억해 둬요. 창을 닫았다 다시 열어도 다시 풀 필요 없게. */
+const SOLVED_KEY = "onggi-quiz-solved";
+const readSolved = () => { try { return JSON.parse(localStorage.getItem(SOLVED_KEY)) || []; } catch { return []; } };
+const saveSolved = (date) => {
+  try { localStorage.setItem(SOLVED_KEY, JSON.stringify([...new Set([...readSolved(), date])])); } catch { /* 저장 못 해도 진행 */ }
+};
+
 export default function DayModal({ c, isToday, opened, payState, onPay, onClose, ctx }) {
+  const [solved, setSolved] = useState(() => opened || !c.quiz || readSolved().includes(c.date));
+  const solve = () => { setSolved(true); saveSolved(c.date); };
   useEffect(() => {
     const k = (e) => e.key === "Escape" && payState === "idle" && onClose();
     window.addEventListener("keydown", k);
@@ -14,7 +24,7 @@ export default function DayModal({ c, isToday, opened, payState, onPay, onClose,
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[3px] sm:items-center sm:p-6" onClick={() => payState === "idle" && onClose()}
       role="dialog" aria-modal="true" aria-label={`${md(c.date)} ${c.title}`}>
       <div onClick={(e) => e.stopPropagation()}
-        className="wc-anim relative max-h-[90vh] w-full max-w-[480px] overflow-y-auto rounded-t-[30px] bg-[#FBF6EC] sm:rounded-[30px]"
+        className="wc-anim relative max-h-[90vh] w-full max-w-[480px] overflow-y-auto rounded-t-[30px] bg-[#FBF6EC] text-[#143326] sm:rounded-[30px]"
         style={{ animation: "wc-sheet .45s cubic-bezier(.2,.8,.2,1)" }}>
         <div className="relative overflow-hidden bg-gradient-to-br from-[#1E4A37] to-[#0E241B] px-5 pb-5 pt-5 text-[#FBF6EC]">
           <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full blur-2xl" style={{ background: "radial-gradient(closest-side, rgba(242,201,125,.5), transparent)" }} />
@@ -26,16 +36,41 @@ export default function DayModal({ c, isToday, opened, payState, onPay, onClose,
             <button onClick={onClose} aria-label="닫기" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/10 transition hover:bg-white/20"><X size={20} /></button>
           </div>
         </div>
-        <div className="px-5 py-5"><DayContent key={c.date} c={c} ctx={ctx} /></div>
+        <div className="px-5 py-5">
+          {c.quiz && <DailyQuiz key={c.date} quiz={c.quiz} solved={solved} onSolve={solve} />}
+          {c.type && (solved ? (
+            <div className={c.quiz ? "wc-anim mt-6" : ""} style={c.quiz ? { animation: "wc-fade .5s ease-out" } : undefined}>
+              {c.quiz && (
+                <div className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#143326]/55">
+                  <Gift size={15} className="text-[#B8322F]" /> 오늘의 보너스
+                  <span className="h-px flex-1 bg-[#143326]/10" />
+                </div>
+              )}
+              <DayContent key={c.date} c={c} ctx={ctx} />
+            </div>
+          ) : (
+            <div className="mt-5 flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[#143326]/15 px-4 py-3 text-[13px] font-semibold text-[#143326]/45">
+              <Lock size={14} /> 정답을 맞히면 오늘의 보너스 콘텐츠도 열려요
+            </div>
+          ))}
+        </div>
         <div className="sticky bottom-0 border-t border-[#143326]/10 bg-[#FBF6EC]/95 px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-4 backdrop-blur">
           {opened ? (
             <div className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-[#2F6B4F]/10 text-[15px] font-bold text-[#2F6B4F]"><Check size={18} /> 이날의 온기는 이미 전달됐어요</div>
-          ) : (
+          ) : solved ? (
             <>
-              <button onClick={onPay} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#B8322F] text-[16px] font-bold text-white shadow-[0_10px_24px_rgba(184,50,47,.35)] transition hover:brightness-110 active:scale-[.98]">
+              <button onClick={onPay} className="wc-anim flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#B8322F] text-[16px] font-bold text-white shadow-[0_10px_24px_rgba(184,50,47,.35)] transition hover:brightness-110 active:scale-[.98]"
+                style={c.quiz ? { animation: "wc-pop .45s ease-out" } : undefined}>
                 <Flame size={19} /> 1,225원으로 등유 1L 보내기
               </button>
               <p className="mt-2 text-center text-[12.5px] text-[#143326]/55">간편결제 체험 · 실제로 결제·기부되지 않아요</p>
+            </>
+          ) : (
+            <>
+              <button disabled aria-disabled="true" className="flex h-14 w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl bg-[#143326]/[.08] text-[15.5px] font-bold text-[#143326]/45">
+                <Lock size={17} /> 퀴즈를 맞히면 온기를 보낼 수 있어요
+              </button>
+              <p className="mt-2 text-center text-[12.5px] text-[#143326]/55">틀려도 괜찮아요 · 몇 번이든 다시 도전할 수 있어요</p>
             </>
           )}
         </div>

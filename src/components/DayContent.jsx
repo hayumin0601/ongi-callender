@@ -23,35 +23,6 @@ function Story({ c }) {
   );
 }
 
-function Quiz({ c }) {
-  const [pick, setPick] = useState(null);
-  return (
-    <div>
-      {c.lead && <p className={P}>{c.lead}</p>}
-      <Box className={c.lead ? "mt-3" : ""}>
-        <div className="text-[16px] font-bold text-[#143326]">Q. {c.q}</div>
-        <div className="mt-3 grid gap-2" style={{ gridTemplateColumns: `repeat(${c.options.length > 3 ? 2 : c.options.length}, minmax(0,1fr))` }}>
-          {c.options.map((o, i) => {
-            const right = i === c.answer;
-            const cls = pick === null ? "border-[#143326]/15 hover:border-[#B8322F]"
-              : right ? "border-[#2F6B4F] bg-[#2F6B4F] text-white"
-              : pick === i ? "border-[#B8322F]/40 bg-[#B8322F]/10 text-[#B8322F]" : "border-[#143326]/10 opacity-45";
-            return (
-              <button key={o} disabled={pick !== null} onClick={() => setPick(i)}
-                className={`min-h-12 rounded-xl border px-2 py-2 text-[15px] font-bold leading-tight transition ${cls}`}>{o}</button>
-            );
-          })}
-        </div>
-        {pick !== null && (
-          <Rise className="mt-3 text-[14.5px] font-semibold leading-relaxed text-[#2F6B4F]">
-            {pick === c.answer ? "정답! " : `아쉽지만 정답은 ${c.options[c.answer]}! `}{c.explain}
-          </Rise>
-        )}
-      </Box>
-    </div>
-  );
-}
-
 function Checklist({ c }) {
   const [on, setOn] = useState(() => c.items.map(() => false));
   const all = on.every(Boolean);
@@ -290,7 +261,7 @@ function Finale({ ctx }) {
 }
 
 const VIEWS = {
-  story: Story, quiz: Quiz, checklist: Checklist, flow: Flow, talisman: Talisman, pick: Pick, card: FlipCard,
+  story: Story, checklist: Checklist, flow: Flow, talisman: Talisman, pick: Pick, card: FlipCard,
   letter: Letter, balance: Balance, recipe: Recipe, school: SchoolCheer, recap: Recap, wish: Wish, mission: Mission, finale: Finale,
 };
 
