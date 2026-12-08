@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { CalendarDays, Trophy, MessagesSquare, Flame, School, Eye, Coffee, Loader2, Heart, ArrowRight, Info } from "lucide-react";
-import { C, santa, won, GLOBAL_CSS } from "./components/theme.js";
-import { Snow, Confetti, makeBurst, Turny, NightHouse, ornOf } from "./components/Decor.jsx";
+import { CalendarDays, Trophy, MessagesSquare, Flame, School, Loader2, Heart, ArrowRight, Info } from "lucide-react";
+import { C, santa, won, josa, GLOBAL_CSS } from "./components/theme.js";
+import { Snow, Confetti, makeBurst, NightHouse, ornOf } from "./components/Decor.jsx";
 import Onboarding from "./components/Onboarding.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import { TodayCard, CalendarGrid } from "./components/Calendar.jsx";
@@ -9,8 +9,9 @@ import DayModal from "./components/DayModal.jsx";
 import CertModal from "./components/CertModal.jsx";
 import Ranking from "./components/Ranking.jsx";
 import Cheer from "./components/Cheer.jsx";
+import Reward from "./components/Reward.jsx";
 import { CONTENT } from "./content.js";
-import { START, END, TOTAL, PERIOD_LABEL, CAMPAIGN, todayKST, diffDays, md, weekday, streakOf, ddayLabel } from "./config.js";
+import { START, END, TOTAL, PERIOD_LABEL, CAMPAIGN, todayKST, diffDays, md, weekday, streakOf, ddayLabel, byLiters } from "./config.js";
 import { api, ONLINE, errorText, BAD_WORDS } from "./api.js";
 
 /* ---------- 내 캘린더 세션 (이 브라우저에만 저장) ---------- */
@@ -176,7 +177,7 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
           setStats({ participants: f.participants ?? 0, liters: f.liters ?? 0 });
           if (f.today) setToday((t) => (f.today > t ? f.today : t)); // 기기 시계가 늦어도 서버 날짜를 따름
           if (f.school && f.at !== lastAt) setFeed(lastAt === undefined ? `최근 ${f.school}에서 온기가 도착했어요` : `방금 ${f.school}에서 온기가 도착했어요`);
-          else if (!f.school) setFeed("아직 조용해요. 첫 온기의 주인공이 되어보세요");
+          else if (!f.school) setFeed("아직 조용해요. 첫 온기의 주인공이 되어 보세요");
           lastAt = f.at;
         }
       } catch { setRankLoading(false); }
@@ -255,14 +256,14 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
 
   /* 창문 클릭 */
   const onDay = (d) => {
-    if (!d || !isOwner) { toast("창문은 캘린더 주인만 열 수 있어요. 응원을 남겨주세요!"); return; }
+    if (!d || !isOwner) { toast("창문은 캘린더 주인만 열 수 있어요. 응원을 남겨 주세요!"); return; }
     if (today > END && !opened.has(d)) { toast("캠페인이 끝났어요. 함께해 줘서 고마워요"); return; }
     if (d > today) { toast(`${md(d)}(${weekday(d)})에 열려요 · ${diffDays(d, today)}일 남았어요`); return; }
     setActiveDay(d);
   };
 
   const addCheer = async (m) => {
-    if (BAD_WORDS.test(m.name + m.text)) { toast("고운 말로 다시 적어주세요"); throw new Error("blocked"); }
+    if (BAD_WORDS.test(m.name + m.text)) { toast("고운 말로 다시 적어 주세요"); throw new Error("blocked"); }
     try {
       const r = await api.addCheer(id, m);
       setCheers((c) => [...c, r]);
@@ -306,7 +307,7 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
   const messages = useMemo(() => cheers.map((m, i) => ({ ...m, seq: i })), [cheers]);
   const schoolStat = useMemo(() => {
     if (!ok) return null;
-    const sorted = [...ranking].sort((a, b) => b.participants - a.participants || b.liters - a.liters || a.name.localeCompare(b.name, "ko"));
+    const sorted = [...ranking].sort(byLiters);
     const i = sorted.findIndex((s) => s.name === cal.school);
     return i < 0 ? null : { ...sorted[i], rank: i + 1 };
   }, [ranking, ok, cal]);
@@ -347,6 +348,16 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
   const createOwn = () => navigate(session ? `/c/${session.id}` : "/new");
   const ctx = { nickname: cal.nickname, school: cal.school, onShare: copyLink, openedCount: count, streak, schoolStat, today };
   const active = activeDay ? CONTENT[diffDays(activeDay, START)] : null;
+  const live = (
+    <p className="flex items-center gap-1.5 text-[13.5px] text-[#FBF6EC]/65" aria-live="polite">
+      <span className="wc-anim h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2C97D]" style={{ animation: "wc-twinkle 1.6s infinite" }} />
+      <span>
+        {!stats ? "오늘부터 크리스마스까지, 하루 한 칸씩 온기를 보내요"
+          : stats.participants ? <>지금까지 <b className="wc-num text-[#FBF6EC]">{won(stats.participants)}명</b>이 등유 <b className="wc-num text-[#F2C97D]">{won(stats.liters)}L</b>의 온기를 보냈어요</>
+          : "아직 참여자 0명 · 첫 번째 온기의 주인공이 되어 보세요"}
+      </span>
+    </p>
+  );
 
   return (
     <>
@@ -365,7 +376,7 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
           </a>
           <div className="flex shrink-0 items-center gap-2">
             <span className="hidden items-center gap-1 rounded-full border border-[#FBF6EC]/20 px-3 py-1.5 text-[13px] font-semibold sm:inline-flex"><School size={14} /> {cal.school}</span>
-            <span className="rounded-full bg-[#B8322F] px-3 py-1.5 text-[13px] font-extrabold shadow-[0_0_16px_rgba(184,50,47,.5)]">크리스마스 {ddayLabel(today)}</span>
+            <span className="rounded-full bg-[#B8322F] px-3 py-1.5 text-[13px] font-extrabold shadow-[0_0_16px_rgba(184,50,47,.5)]">{ddayLabel(today)}</span>
           </div>
         </header>
 
@@ -374,16 +385,13 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
             <h1 className="text-[24px] font-extrabold leading-[1.2] tracking-[-0.03em] [text-wrap:balance] sm:text-[30px] lg:text-[36px]">
               내 방 보일러 1도 올릴 때,<br className="sm:hidden" /> <span className="text-[#F2C97D]">아이의 방에도 온기를</span>
             </h1>
-            <p className="mt-2 flex items-center gap-1.5 text-[13.5px] text-[#FBF6EC]/60">
-              <span className="wc-anim h-1.5 w-1.5 rounded-full bg-[#F2C97D]" style={{ animation: "wc-twinkle 1.6s infinite" }} />
-              {stats?.participants ? `지금까지 ${won(stats.participants)}명이 등유 ${won(stats.liters)}L의 온기를 보냈어요` : "오늘부터 크리스마스까지, 하루 한 칸씩 온기를 보내요"}
-            </p>
+            <div className="mt-2">{live}</div>
           </div>
         ) : (
           <div className="mt-5 rounded-[24px] border border-[#F2C97D]/30 bg-[#F2C97D]/10 p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
             <div>
               <h1 className="text-[22px] font-extrabold leading-tight tracking-[-0.02em] sm:text-[28px]">
-                <span className="text-[#F2C97D]">{santa(cal.nickname)}</span>의 온기 캘린더에 놀러왔어요
+                <span className="text-[#F2C97D]">{santa(cal.nickname)}</span>의 온기 캘린더에 <span className="whitespace-nowrap">놀러 왔어요</span>
               </h1>
               <p className="mt-1 text-[14px] text-[#FBF6EC]/70">응원을 남기면 친구의 트리에 오너먼트가 달려요.</p>
             </div>
@@ -394,13 +402,15 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
                 <Flame size={16} /> {session ? "내 캘린더" : "나도 만들기"}
               </button>
             </div>
+            <div className="mt-3 border-t border-[#F2C97D]/20 pt-3 sm:hidden">{live}</div>
           </div>
         )}
+        {!isOwner && <div className="mt-3 hidden sm:block">{live}</div>}
 
         <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,.92fr)] lg:gap-7">
           <section className={`${tab === "calendar" ? "block" : "hidden"} space-y-5 lg:block`} aria-label="온기 캘린더">
             <TodayCard today={today} openedSet={opened} isOwner={isOwner} nickname={cal.nickname} onOpen={onDay} />
-            <Dashboard openedSet={opened} streak={streak} nickname={cal.nickname} school={cal.school} schoolParticipants={schoolStat?.participants ?? 0} isOwner={isOwner} />
+            <Dashboard openedSet={opened} streak={streak} nickname={cal.nickname} school={cal.school} schoolStat={schoolStat} isOwner={isOwner} />
             <div>
               <div className="flex items-end justify-between gap-3">
                 <h2 className="text-[22px] font-extrabold tracking-[-0.02em]">어드벤트 캘린더</h2>
@@ -412,30 +422,12 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
               <CalendarGrid today={today} openedSet={opened} onDay={onDay} />
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="flex items-center gap-3 rounded-2xl bg-[#FBF6EC]/[.07] p-3">
-                <Turny size={38} />
-                <div className="text-[13.5px] leading-snug"><b className="text-[#F2C97D]">{TOTAL}칸 완주 리워드</b><br />한정판 터니 키링 + 산타 인증서</div>
-              </div>
-              <div className="flex items-center gap-3 rounded-2xl bg-[#FBF6EC]/[.07] p-3">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#8A4B2A]"><Coffee size={20} /></span>
-                <div className="text-[13.5px] leading-snug"><b className="text-[#F2C97D]">대학 랭킹 TOP 3</b><br />무료 핫초코 트럭이 찾아가요</div>
-              </div>
-            </div>
-
-            {isOwner && (
-              <div className="flex justify-center">
-                <button onClick={() => setCert(count >= TOTAL ? "earned" : "preview")}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-dashed border-[#FBF6EC]/30 px-4 text-[13px] font-semibold text-[#FBF6EC]/70 transition hover:border-[#F2C97D] hover:text-[#F2C97D]">
-                  <Eye size={15} /> {count >= TOTAL ? "산타 인증서 다시 보기" : "완주 인증서 미리보기"}
-                </button>
-              </div>
-            )}
+            <Reward count={count} isOwner={isOwner} nickname={cal.nickname} onCert={() => setCert(count >= TOTAL ? "earned" : "preview")} />
           </section>
 
           <div className="flex min-w-0 flex-col gap-5">
             <section className={`${tab === "ranking" ? "block" : "hidden"} lg:block`} aria-label="대학 온기 랭킹전">
-              <Ranking schools={ranking} loading={rankLoading} mySchool={cal.school} feed={feed} tag={isOwner ? "우리 학교" : "친구 학교"} />
+              <Ranking schools={ranking} loading={rankLoading} mySchool={cal.school} feed={feed} total={stats} tag={isOwner ? "우리 학교" : "친구 학교"} />
             </section>
             <section className={`${tab === "cheer" ? "block" : "hidden"} lg:block`} aria-label="응원 방명록">
               <Cheer messages={messages} onAdd={addCheer} onShare={copyLink} onReport={reportCheer} onDelete={deleteCheer}
@@ -445,7 +437,7 @@ function CalendarView({ id, session, navigate, toast, burst, onReset, visible })
         </div>
 
         <footer className="mt-10 space-y-2 text-center text-[12.5px] leading-relaxed text-[#FBF6EC]/45">
-          <p>{CAMPAIGN}은 캠페인 기획 쇼케이스입니다. 화면의 결제·기부·리워드 응모는 체험용이며 실제로 처리되지 않아요.</p>
+          <p>{josa(CAMPAIGN, "은", "는")} 캠페인 기획 쇼케이스입니다. 화면의 결제·기부·리워드 응모는 체험용이며 실제로 처리되지 않아요.</p>
           {!ONLINE && <p>오프라인 데모 모드 · 데이터가 이 기기에만 저장돼요.</p>}
           {isOwner && (
             <button onClick={() => (confirmReset ? onReset() : setConfirmReset(true))} onBlur={() => setConfirmReset(false)}

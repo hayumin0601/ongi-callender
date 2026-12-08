@@ -14,7 +14,7 @@ export const BAD_WORDS = /(시발|씨발|ㅅㅂ|ㅆㅂ|병신|ㅂㅅ|좆|개새|
 
 export function errorText(e) {
   const m = String(e?.message || e || "");
-  if (m.includes("blocked")) return "고운 말로 다시 적어주세요";
+  if (m.includes("blocked")) return "고운 말로 다시 적어 주세요";
   if (m.includes("too many")) return "잠시 후 다시 시도해 주세요";
   if (m.includes("forbidden")) return "캘린더 주인만 할 수 있어요";
   if (m.includes("not yet")) return "아직 열 수 없는 창문이에요";
@@ -94,7 +94,7 @@ function localApi() {
         s.liters += c.days.length;
       });
       const ranked = Object.values(by)
-        .sort((a, b) => b.participants - a.participants || b.liters - a.liters || a.school.localeCompare(b.school, "ko"))
+        .sort((a, b) => b.liters - a.liters || b.participants - a.participants || a.school.localeCompare(b.school, "ko"))
         .map((x, i) => ({ ...x, rank: i + 1 }));
       return later(ranked.filter((x) => x.rank <= 100 || x.school === school));
     },

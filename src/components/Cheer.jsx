@@ -32,7 +32,7 @@ export default function Cheer({ messages, onAdd, onShare, onReport, onDelete, ni
       <h2 className="text-[24px] font-extrabold tracking-[-0.02em]">응원 방명록</h2>
       <p className="mt-0.5 text-[13.5px] text-[#143326]/60">친구가 남긴 응원이 {santa(nickname)}의 트리에 달려요</p>
       {isOwner ? (
-        <button onClick={() => onShare("내 캘린더 링크를 복사했어요. 친구에게 보내보세요!")}
+        <button onClick={() => onShare("내 캘린더 링크를 복사했어요. 친구에게 보내 보세요!")}
           className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#B8322F] text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(184,50,47,.3)] transition hover:brightness-110 active:scale-[.98]">
           <Send size={17} /> 친구에게 내 캘린더 링크 보내기
         </button>
@@ -48,7 +48,7 @@ export default function Cheer({ messages, onAdd, onShare, onReport, onDelete, ni
         {!selected && (
           <div className="relative z-10 mx-auto max-w-[320px] rounded-2xl border border-dashed border-[#F2C97D]/40 px-4 py-3 text-center text-[#FBF6EC]">
             <p className="text-[14.5px] font-semibold">아직 달린 오너먼트가 없어요</p>
-            <p className="mt-0.5 text-[12.5px] text-[#FBF6EC]/60">{isOwner ? "링크를 보내 첫 응원을 받아보세요" : "첫 번째 오너먼트를 달아주세요"}</p>
+            <p className="mt-0.5 text-[12.5px] text-[#FBF6EC]/60">{isOwner ? "링크를 보내 첫 응원을 받아 보세요" : "첫 번째 오너먼트를 달아 주세요"}</p>
           </div>
         )}
         {selected && (

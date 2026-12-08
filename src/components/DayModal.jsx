@@ -20,7 +20,7 @@ export default function DayModal({ c, isToday, opened, payState, onPay, onClose,
           <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full blur-2xl" style={{ background: "radial-gradient(closest-side, rgba(242,201,125,.5), transparent)" }} />
           <div className="relative flex items-start justify-between gap-3">
             <div>
-              <div className="text-[13px] font-semibold text-[#F2C97D]">{md(c.date)} ({weekday(c.date)}) · DAY {c.index + 1}/{TOTAL} · {isToday ? "오늘의 온기" : "지난 창문"}</div>
+              <div className="text-[13px] font-semibold text-[#F2C97D]">{md(c.date)}({weekday(c.date)}) · DAY {c.index + 1}/{TOTAL} · {isToday ? "오늘의 온기" : "지난 창문"}</div>
               <h2 className="mt-1 text-[26px] font-extrabold leading-tight tracking-[-0.02em]">{c.title}</h2>
             </div>
             <button onClick={onClose} aria-label="닫기" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/10 transition hover:bg-white/20"><X size={20} /></button>
@@ -29,7 +29,7 @@ export default function DayModal({ c, isToday, opened, payState, onPay, onClose,
         <div className="px-5 py-5"><DayContent key={c.date} c={c} ctx={ctx} /></div>
         <div className="sticky bottom-0 border-t border-[#143326]/10 bg-[#FBF6EC]/95 px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-4 backdrop-blur">
           {opened ? (
-            <div className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-[#2F6B4F]/10 text-[15px] font-bold text-[#2F6B4F]"><Check size={18} /> 이 날의 온기는 이미 전달됐어요</div>
+            <div className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-[#2F6B4F]/10 text-[15px] font-bold text-[#2F6B4F]"><Check size={18} /> 이날의 온기는 이미 전달됐어요</div>
           ) : (
             <>
               <button onClick={onPay} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#B8322F] text-[16px] font-bold text-white shadow-[0_10px_24px_rgba(184,50,47,.35)] transition hover:brightness-110 active:scale-[.98]">

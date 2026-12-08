@@ -1,5 +1,5 @@
 /* 공통 장식: 눈송이 · 컨페티 · 일러스트 · 키링 · 오너먼트 · 안내 문구 */
-import React, { useMemo } from "react";
+import React, { useMemo, useId } from "react";
 import { Coffee, Star, TreePine, Info } from "lucide-react";
 import { C } from "./theme.js";
 
@@ -130,22 +130,73 @@ export function NightHouse({ className = "" }) {
   );
 }
 
-/* ---------- 터니 키링 ---------- */
-export function Turny({ size = 96 }) {
+/* ---------- 터니 키링 (아크릴 키링 + 금속 링 + '+1℃' 참) ---------- */
+const DROP = "M60 72 C46 88 30 104 30 122 a30 30 0 0 0 60 0 C90 104 74 88 60 72 Z";
+export function Turny({ size = 96, swing = true }) {
+  const u = useId().replace(/:/g, "");
+  const id = (k) => `${k}${u}`;
+  const url = (k) => `url(#${id(k)})`;
   return (
-    <svg width={size} height={size * 1.2} viewBox="0 0 100 120" aria-label="한정판 터니 키링">
-      <circle cx="50" cy="12" r="9" fill="none" stroke="#F2C97D" strokeWidth="3.5" />
-      <path d="M50 21 V31" stroke="#F2C97D" strokeWidth="3" strokeDasharray="3 2" />
-      <g className="wc-anim" style={{ transformOrigin: "50px 30px", animation: "wc-swing 3s ease-in-out infinite" }}>
-        <path d="M50 30 C34 46 22 62 22 80 a28 28 0 0 0 56 0 C78 62 66 46 50 30Z" fill="#F2C97D" />
-        <path d="M50 44 C40 56 34 66 34 79 a16 16 0 0 0 32 0 C66 66 60 56 50 44Z" fill="#FFE2A8" />
-        <ellipse cx="41" cy="79" rx="2.6" ry="3.4" fill="#2B1A14" />
-        <ellipse cx="59" cy="79" rx="2.6" ry="3.4" fill="#2B1A14" />
-        <circle cx="35" cy="88" r="4" fill="#E8836B" opacity=".7" />
-        <circle cx="65" cy="88" r="4" fill="#E8836B" opacity=".7" />
-        <path d="M45 88 Q50 92 55 88" fill="none" stroke="#2B1A14" strokeWidth="2" strokeLinecap="round" />
-        <path d="M24 95 Q50 104 76 95 L74 101 Q50 110 26 101Z" fill="#B8322F" />
-        <rect x="58" y="99" width="7" height="14" rx="2" fill="#B8322F" transform="rotate(-10 61 106)" />
+    <svg width={size} height={size * 1.4} viewBox="0 0 120 168" role="img" aria-label="한정판 터니 키링" className="shrink-0 overflow-visible">
+      <defs>
+        <linearGradient id={id("m")} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#FFF4CC" /><stop offset=".38" stopColor="#E8BE63" /><stop offset=".72" stopColor="#B07E2A" /><stop offset="1" stopColor="#F3D58A" />
+        </linearGradient>
+        <radialGradient id={id("b")} cx=".4" cy=".42" r=".78">
+          <stop offset="0" stopColor="#FFF3CF" /><stop offset=".42" stopColor="#F8D68C" /><stop offset=".82" stopColor="#EDB15A" /><stop offset="1" stopColor="#DC9440" />
+        </radialGradient>
+        <linearGradient id={id("s")} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#D54C40" /><stop offset="1" stopColor="#9C2725" /></linearGradient>
+        <radialGradient id={id("t")} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#E0574A" /><stop offset="1" stopColor="#8E1F1E" /></radialGradient>
+        <filter id={id("sh")} x="-30%" y="-20%" width="160%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="2.6" floodColor="#000" floodOpacity=".32" /></filter>
+        <clipPath id={id("c")}><path d={DROP} /></clipPath>
+      </defs>
+      <g className={swing ? "wc-anim" : undefined} style={swing ? { transformOrigin: "60px 6px", animation: "wc-swing 3.4s ease-in-out infinite" } : undefined}>
+        {/* 스플릿 링 */}
+        <circle cx="60" cy="18" r="13" fill="none" stroke={url("m")} strokeWidth="3.4" />
+        <path d="M48.6 24.5 A13 13 0 0 1 52 8.2" fill="none" stroke={url("m")} strokeWidth="3.4" strokeLinecap="round" transform="translate(1.6 .6)" />
+        <path d="M49.5 11.5 A12 12 0 0 1 60 6" fill="none" stroke="#fff" strokeWidth="1" strokeLinecap="round" opacity=".75" />
+        {/* +1℃ 참 */}
+        <g filter={url("sh")} transform="rotate(-20 69 27.4)">
+          <ellipse cx="69" cy="30.5" rx="2.4" ry="3.6" fill="none" stroke={url("m")} strokeWidth="1.8" />
+          <circle cx="69" cy="44.5" r="9.6" fill={url("t")} stroke={url("m")} strokeWidth="2.2" />
+          <circle cx="69" cy="35.9" r="1.4" fill="#FBF6EC" />
+          <text x="69" y="47.5" textAnchor="middle" fontFamily="Pretendard,system-ui,sans-serif" fontSize="8.2" fontWeight="800" fill="#FBF6EC" letterSpacing="-.3">+1℃</text>
+          <path d="M63 40 A7 7 0 0 1 67.5 37.5" fill="none" stroke="#fff" strokeWidth="1" strokeLinecap="round" opacity=".55" />
+        </g>
+        {/* 체인 */}
+        <ellipse cx="60" cy="35.5" rx="3" ry="5" fill="none" stroke={url("m")} strokeWidth="2.2" />
+        <rect x="58.9" y="39.5" width="2.2" height="10" rx="1.1" fill={url("m")} />
+        <ellipse cx="60" cy="53" rx="3" ry="5" fill="none" stroke={url("m")} strokeWidth="2.2" />
+        {/* 아크릴 판 */}
+        <g filter={url("sh")}>
+          <circle cx="60" cy="66" r="7.5" fill="#FFFDF6" />
+          <path d={DROP} fill="#FFFDF6" stroke="#FFFDF6" strokeWidth="9" strokeLinejoin="round" />
+          <rect x="64" y="138" width="10" height="20" rx="2.5" fill="#FFFDF6" stroke="#FFFDF6" strokeWidth="9" strokeLinejoin="round" transform="rotate(-8 69 147)" />
+        </g>
+        <circle cx="60" cy="65" r="2.3" fill="#0E241B" opacity=".55" />
+        <circle cx="60" cy="60.5" r="4.4" fill="none" stroke={url("m")} strokeWidth="2" />
+        {/* 터니 */}
+        <path d={DROP} fill={url("b")} />
+        <path d={DROP} fill="none" stroke="#C7832F" strokeWidth="1" opacity=".55" />
+        <g clipPath={url("c")}><path d="M70 160 L98 100 L104 100 L76 160Z" fill="#fff" opacity=".16" /></g>
+        <path d="M45 93 C39.5 101 36.5 108 36 115" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".75" />
+        <circle cx="37.6" cy="121" r="1.5" fill="#fff" opacity=".75" />
+        <ellipse cx="49" cy="119" rx="3.1" ry="3.9" fill="#2B1A14" />
+        <ellipse cx="71" cy="119" rx="3.1" ry="3.9" fill="#2B1A14" />
+        <circle cx="50.2" cy="117.5" r="1.15" fill="#fff" />
+        <circle cx="72.2" cy="117.5" r="1.15" fill="#fff" />
+        <ellipse cx="41.5" cy="127" rx="5" ry="2.8" fill="#F08C76" opacity=".6" />
+        <ellipse cx="78.5" cy="127" rx="5" ry="2.8" fill="#F08C76" opacity=".6" />
+        <path d="M56 126 Q60 130 64 126" fill="none" stroke="#2B1A14" strokeWidth="1.8" strokeLinecap="round" />
+        {/* 목도리 */}
+        <g transform="rotate(-8 69 147)">
+          <rect x="64" y="138" width="10" height="19" rx="2.5" fill={url("s")} />
+          <rect x="64" y="145" width="10" height="2" fill="#FBF6EC" opacity=".9" />
+          <path d="M66.2 157 v3.6 M69 157 v3.6 M71.8 157 v3.6" stroke="#9C2725" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+        <path d="M31 130 Q60 145 89 130 L86.5 138.5 Q60 153 33.5 138.5 Z" fill={url("s")} />
+        <path d="M32.4 134.3 Q60 149 87.6 134.3" fill="none" stroke="#FBF6EC" strokeWidth="1.7" opacity=".9" />
+        <path d="M31.8 131.6 Q60 146.4 88.2 131.6 M33 137 Q60 151.4 87 137" fill="none" stroke="#7A1C1B" strokeWidth=".8" strokeDasharray="1.4 1.8" opacity=".55" />
       </g>
     </svg>
   );

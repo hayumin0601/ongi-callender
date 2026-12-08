@@ -5,6 +5,8 @@
 export const START = "2026-12-07";
 export const END = "2026-12-25";
 export const PRICE = 1225;
+/** 완주 리워드: 터니 키링 추첨 인원 (19칸을 모두 연 사람 중에서) */
+export const KEYRING_WINNERS = 100;
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const DAY_MS = 86400000;
@@ -44,10 +46,14 @@ export function streakOf(openedSet, today) {
   return n;
 }
 
+/** 머리말 배지: 크리스마스 D-n · 메리 크리스마스 · 캠페인 종료 */
 export function ddayLabel(today) {
   const n = diffDays(END, today);
-  return n > 0 ? `D-${n}` : n === 0 ? "D-DAY" : "캠페인 종료";
+  return n > 0 ? `크리스마스 D-${n}` : n === 0 ? "메리 크리스마스" : "캠페인 종료";
 }
 
-/** 화면에 쓰는 캠페인 이름 (19일 기획으로 바뀌며 '7일간의'를 뺐습니다) */
+/** 대학 랭킹 정렬: 보낸 등유(L) 많은 순 → 참여자 많은 순 → 이름 순 */
+export const byLiters = (a, b) => b.liters - a.liters || b.participants - a.participants || a.name.localeCompare(b.name, "ko");
+
+/** 화면에 쓰는 캠페인 이름 */
 export const CAMPAIGN = "온기 캘린더";

@@ -4,7 +4,7 @@ import { School, Droplet, Flame, Users } from "lucide-react";
 import { won, santa } from "./theme.js";
 import { PRICE, TOTAL, DATES, md, START, END } from "../config.js";
 
-export default function Dashboard({ openedSet, streak, nickname, school, schoolParticipants, isOwner }) {
+export default function Dashboard({ openedSet, streak, nickname, school, schoolStat, isOwner }) {
   const count = openedSet.size;
   const pct = (count / TOTAL) * 100;
   return (
@@ -54,13 +54,15 @@ export default function Dashboard({ openedSet, streak, nickname, school, schoolP
 
       <div className="relative mt-4 grid grid-cols-3 gap-2">
         {[
-          { label: "연속 참여", v: `${streak}일`, Icon: Flame },
-          { label: "보낸 온기", v: `${won(count * PRICE)}원`, Icon: Droplet },
-          { label: "우리 학교", v: `${won(schoolParticipants)}명`, Icon: Users },
-        ].map(({ label, v, Icon }) => (
-          <div key={label} className="rounded-2xl bg-[#FBF6EC]/[.07] px-3 py-2.5">
-            <div className="flex items-center gap-1 text-[12px] text-[#FBF6EC]/55"><Icon size={13} />{label}</div>
+          { label: "연속 참여", v: `${streak}일`, sub: `총 ${count}일 참여`, Icon: Flame },
+          { label: "보낸 온기", v: `${won(count * PRICE)}원`, sub: `등유 ${count}L`, Icon: Droplet },
+          { label: isOwner ? "우리 학교" : "친구 학교", v: schoolStat ? `${schoolStat.rank}위` : "–",
+            sub: schoolStat ? `${won(schoolStat.liters)}L · ${won(schoolStat.participants)}명` : "아직 0명", Icon: Users },
+        ].map(({ label, v, sub, Icon }) => (
+          <div key={label} className="min-w-0 rounded-2xl bg-[#FBF6EC]/[.07] px-3 py-2.5">
+            <div className="flex items-center gap-1 text-[12px] text-[#FBF6EC]/55"><Icon size={13} className="shrink-0" />{label}</div>
             <div key={v} className="wc-anim wc-num mt-0.5 truncate text-[18px] font-extrabold text-[#FBF6EC]" style={{ animation: "wc-pop .5s ease-out" }}>{v}</div>
+            <div className="wc-num truncate text-[11.5px] text-[#FBF6EC]/50">{sub}</div>
           </div>
         ))}
       </div>

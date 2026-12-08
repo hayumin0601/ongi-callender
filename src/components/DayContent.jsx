@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Check, Link2, ArrowRight, Snowflake, RotateCcw, Trophy, Flame, Droplet, PenLine } from "lucide-react";
 import { Turny } from "./Decor.jsx";
 import { santa, won } from "./theme.js";
-import { TOTAL, PRICE } from "../config.js";
+import { TOTAL, PRICE, KEYRING_WINNERS } from "../config.js";
 
 const P = "text-[15.5px] leading-relaxed text-[#143326]/80";
 const Box = ({ children, className = "" }) => <div className={`rounded-2xl border border-[#143326]/10 bg-white p-4 ${className}`}>{children}</div>;
@@ -117,7 +117,7 @@ function Pick({ c }) {
       <div className="mt-3 grid grid-cols-2 gap-2">
         {c.options.map(([o], i) => (
           <button key={o} onClick={() => setPick(i)}
-            className={`min-h-14 rounded-2xl border px-3 text-[15px] font-bold transition ${pick === i ? "border-[#B8322F] bg-[#B8322F] text-white shadow-md" : "border-[#143326]/12 bg-white hover:border-[#B8322F]/50"}`}>{o}</button>
+            className={`min-h-14 rounded-2xl border px-3 text-[15px] font-bold transition ${pick === i ? "border-[#B8322F] bg-[#B8322F] text-white shadow-md" : "border-[#143326]/[.12] bg-white hover:border-[#B8322F]/50"}`}>{o}</button>
         ))}
       </div>
       {pick !== null && <Rise key={pick} className="mt-3 rounded-2xl bg-[#F2C97D]/35 px-4 py-3 text-[15px] font-semibold leading-relaxed">{c.options[pick][1]}</Rise>}
@@ -208,10 +208,10 @@ function SchoolCheer({ ctx }) {
         <Trophy className="mx-auto text-[#F2C97D]" size={28} />
         <div className="mt-2 text-[22px] font-extrabold">{ctx.school}</div>
         {s ? (
-          <p className="mt-1 text-[15px] text-[#FBF6EC]/75">지금 <b className="text-[#F2C97D]">{s.rank}위</b> · {won(s.participants)}명 참여 · 등유 {won(s.liters)}L</p>
-        ) : <p className="mt-1 text-[15px] text-[#FBF6EC]/75">아직 랭킹에 오르지 않았어요. 첫 주자가 되어주세요!</p>}
+          <p className="mt-1 text-[15px] text-[#FBF6EC]/75">지금 <b className="text-[#F2C97D]">{s.rank}위</b> · 등유 {won(s.liters)}L · {won(s.participants)}명 참여</p>
+        ) : <p className="mt-1 text-[15px] text-[#FBF6EC]/75">아직 랭킹에 오르지 않았어요. 첫 주자가 되어 주세요!</p>}
       </div>
-      <p className={`${P} mt-3`}>TOP 3 대학엔 무료 핫초코 트럭이 찾아가요. 같은 학교 친구에게 링크를 보내 순위를 올려보세요.</p>
+      <p className={`${P} mt-3`}>등유를 가장 많이 보낸 TOP 3 대학에 무료 핫초코 트럭이 찾아가요. 같은 학교 친구에게 링크를 보내 순위를 올려 보세요.</p>
       <ShareButton ctx={ctx} label="같은 학교 친구에게 보내기" />
     </div>
   );
@@ -247,7 +247,7 @@ function Wish({ ctx }) {
     </Rise>
   ) : (
     <div>
-      <p className={P}>추운 겨울을 보내는 아이에게 건네고 싶은 한 줄을 적어보세요.</p>
+      <p className={P}>추운 겨울을 보내는 아이에게 건네고 싶은 한 줄을 적어 보세요.</p>
       <label htmlFor="wc-wish" className="sr-only">한 줄 메시지</label>
       <div className="relative mt-3">
         <PenLine size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#143326]/35" />
@@ -264,7 +264,7 @@ function Wish({ ctx }) {
 function ShareButton({ ctx, label = "친구에게 링크 보내기" }) {
   const [done, setDone] = useState(false);
   return (
-    <button onClick={() => { ctx.onShare("링크를 복사했어요. 친구에게 보내보세요!"); setDone(true); }}
+    <button onClick={() => { ctx.onShare("링크를 복사했어요. 친구에게 보내 보세요!"); setDone(true); }}
       className={`mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 text-[15px] font-bold transition ${done ? "border-[#2F6B4F] bg-[#2F6B4F] text-white" : "border-[#143326] text-[#143326] hover:bg-[#143326] hover:text-white"}`}>
       {done ? <><Check size={18} /> 링크 복사 완료</> : <><Link2 size={18} /> {label}</>}
     </button>
@@ -274,7 +274,7 @@ function ShareButton({ ctx, label = "친구에게 링크 보내기" }) {
 function Mission({ ctx }) {
   return (
     <div>
-      <p className={P}>이브 밤 미션! 친구 한 명에게 내 캘린더를 보내 온기를 이어주세요. 친구가 응원을 남기면 내 트리에 오너먼트가 달려요.</p>
+      <p className={P}>이브 밤 미션! 친구 한 명에게 내 캘린더를 보내 온기를 이어 주세요. 친구가 응원을 남기면 내 트리에 오너먼트가 달려요.</p>
       <ShareButton ctx={ctx} />
     </div>
   );
@@ -283,8 +283,8 @@ function Mission({ ctx }) {
 function Finale({ ctx }) {
   return (
     <div className="flex items-center gap-4">
-      <Turny size={74} />
-      <p className={P}>메리 크리스마스! 19칸을 모두 열면 <b className="text-[#143326]">{santa(ctx.nickname)}</b>의 이름이 적힌 산타 인증서가 발급되고, 한정판 터니 키링 응모가 완료돼요.</p>
+      <Turny size={70} />
+      <p className={P}>메리 크리스마스! {TOTAL}칸을 모두 열면 <b className="text-[#143326]">{santa(ctx.nickname)}</b>의 이름이 적힌 산타 인증서가 발급되고, 한정판 터니 키링 추첨(완주자 중 {won(KEYRING_WINNERS)}명)에 자동으로 응모돼요.</p>
     </div>
   );
 }

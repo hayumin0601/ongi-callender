@@ -99,7 +99,7 @@ export function TodayCard({ today, openedSet, isOwner, nickname, onOpen }) {
           <Door big date={today} state={done ? "opened" : "today"} onClick={() => (isOwner ? onOpen(today) : onOpen(null))} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="text-[12.5px] font-bold text-[#B8322F]">오늘의 창문 · {md(today)} ({weekday(today)}) · DAY {c.index + 1}/{TOTAL}</div>
+          <div className="text-[12.5px] font-bold text-[#B8322F]">오늘의 창문 · {md(today)}({weekday(today)}) · DAY {c.index + 1}/{TOTAL}</div>
           <h2 className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.02em] sm:text-[24px]">{c.title}</h2>
           {c.teaser && <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-[#143326]/60 sm:text-[14px]">{c.teaser}</p>}
           <div className="mt-auto pt-3">
@@ -151,7 +151,7 @@ export function CalendarGrid({ today, openedSet, onDay }) {
         {trail > 0 && (
           <div className="flex items-center justify-center gap-1 rounded-[10px] border border-[#F2C97D]/25 bg-[#F2C97D]/[.08] text-[#F2C97D] sm:rounded-[14px]" style={{ gridColumn: `span ${trail}` }} aria-hidden>
             <TreePine className="h-4 w-4 sm:h-6 sm:w-6" />
-            {trail >= 2 && <span className="wc-hand hidden text-[15px] font-bold leading-none sm:inline sm:text-[19px]">Merry X-mas</span>}
+            {trail >= 2 && <span className="wc-hand hidden whitespace-nowrap text-[15px] font-bold leading-none sm:inline sm:text-[17px]">Merry X-mas</span>}
           </div>
         )}
       </div>

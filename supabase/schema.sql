@@ -112,7 +112,7 @@ begin
   return json_build_object('ok', true);
 end $$;
 
--- 학교별 참여자(한 번이라도 온기를 보낸 사람) · 누적 등유(L). 참여한 학교만, 상위 100곳 + 내 학교.
+-- 학교별 누적 등유(L) 순위 (같으면 참여자 수 순). 참여자 = 한 번이라도 온기를 보낸 사람. 참여한 학교만, 상위 100곳 + 내 학교.
 create or replace function public.get_ranking(p_school text default null) returns json
 language sql stable security definer set search_path = public as $$
   with s as (
@@ -121,7 +121,7 @@ language sql stable security definer set search_path = public as $$
     group by c.school
   ),
   ranked as (
-    select *, row_number() over (order by participants desc, liters desc, school) as rank from s
+    select *, row_number() over (order by liters desc, participants desc, school) as rank from s
   )
   select coalesce(json_agg(json_build_object('school', school, 'participants', participants, 'liters', liters, 'rank', rank) order by rank), '[]'::json)
   from ranked where rank <= 100 or school = p_school

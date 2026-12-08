@@ -1,7 +1,9 @@
-import React, { useState } from "react";
-import { CalendarDays, Search, Plus, ArrowRight } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { CalendarDays, Search, Plus, ArrowRight, Gift, Coffee } from "lucide-react";
 import { TOP_SCHOOLS, searchSchools, exactSchool } from "../schools.js";
-import { PERIOD_LABEL, CAMPAIGN } from "../config.js";
+import { PERIOD_LABEL, CAMPAIGN, KEYRING_WINNERS } from "../config.js";
+import { api } from "../api.js";
+import { won } from "./theme.js";
 import { NightHouse, ShowcaseNote } from "./Decor.jsx";
 
 /* ---------- 온보딩 ---------- */
@@ -10,12 +12,22 @@ export default function Onboarding({ onStart }) {
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState("");
   const [leaving, setLeaving] = useState(false);
+  const [stats, setStats] = useState(null);
   const query = q.trim();
   // 검색어가 없으면 상위 10개, 있으면 70개 목록에서 검색 (고른 학교는 항상 맨 앞에 유지)
   const found = query ? searchSchools(query) : TOP_SCHOOLS;
   const matches = picked && !found.includes(picked) ? [picked, ...found] : found;
   const canCustom = query.length >= 2 && !exactSchool(query) && picked !== query;
   const ready = nick.trim().length > 0 && picked;
+
+  // 지금까지의 참여 인원 · 등유 (20초마다, 화면이 보일 때만)
+  useEffect(() => {
+    let alive = true;
+    const load = () => document.visibilityState !== "hidden" && api.getFeed().then((f) => alive && f && setStats(f)).catch(() => {});
+    load();
+    const iv = setInterval(load, 20000);
+    return () => { alive = false; clearInterval(iv); };
+  }, []);
 
   const submit = (e) => {
     e.preventDefault();
@@ -34,6 +46,19 @@ export default function Onboarding({ onStart }) {
           </span>
           <h1 className="mt-3 text-[40px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#FBF6EC]">{CAMPAIGN}</h1>
           <p className="mt-3 text-[16px] leading-relaxed text-[#FBF6EC]/75">내 방 보일러 1도 올릴 때,<br /><b className="font-bold text-[#F2C97D]">아이의 방에도 온기를</b></p>
+          <p className="mt-3 flex min-h-5 items-center justify-center gap-1.5 text-[13.5px] text-[#FBF6EC]/65" aria-live="polite">
+            {stats && (
+              <>
+                <span className="wc-anim h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2C97D]" style={{ animation: "wc-twinkle 1.6s infinite" }} />
+                {stats.participants ? <span>지금까지 <b className="wc-num text-[#FBF6EC]">{won(stats.participants)}명</b>이 등유 <b className="wc-num text-[#F2C97D]">{won(stats.liters)}L</b>를 보냈어요</span>
+                  : <span>아직 참여자 0명 · 첫 번째 산타가 되어 보세요</span>}
+              </>
+            )}
+          </p>
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[12.5px] font-semibold">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF6EC]/10 px-2.5 py-1 text-[#FBF6EC]/80"><Gift size={13} className="text-[#F2C97D]" /> 완주하면 터니 키링 추첨 {won(KEYRING_WINNERS)}명</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF6EC]/10 px-2.5 py-1 text-[#FBF6EC]/80"><Coffee size={13} className="text-[#F2C97D]" /> TOP 3 대학 핫초코 트럭</span>
+          </div>
         </div>
       </div>
 
