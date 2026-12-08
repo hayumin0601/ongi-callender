@@ -87,7 +87,7 @@ npm run dev
 | `src/config.js` | 캠페인 기간·한국 시간 날짜 계산·창문 상태(열림/오늘/지난 날/잠김) |
 | `src/content.js` | 날짜별 '오늘의 온기' 퀴즈(통계·출처)와 보너스 콘텐츠 19개 |
 | `src/components/` | 오늘의 창문·주간 달력, 온기 대시보드, 날짜 콘텐츠, 체험 결제창, 랭킹, 트리·응원, 인증서 |
-| `src/schools.js` | 대학 70곳 목록·검색 |
+| `src/schools.js` | 4년제 대학 전체 + 주요 전문대 목록·검색 (옛 교명·캠퍼스 이름으로도 검색) |
 | `src/api.js` | Supabase 연동 + 오프라인 데모 모드 |
 | `supabase/schema.sql` | 테이블·보안 규칙·함수 (테이블 직접 접근은 막고 검증된 함수만 공개) |
 | `vercel.json`, `public/_redirects` | `/c/아이디` 주소가 새로고침해도 열리도록 하는 설정 (Vercel / Netlify·Cloudflare) |

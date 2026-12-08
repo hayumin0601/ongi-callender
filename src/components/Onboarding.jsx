@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { CalendarDays, Search, Plus, ArrowRight, Gift, Coffee } from "lucide-react";
-import { TOP_SCHOOLS, searchSchools, exactSchool } from "../schools.js";
+import { TOP_SCHOOLS, searchSchools, exactSchool, SCHOOLS } from "../schools.js";
 import { PERIOD_LABEL, CAMPAIGN, KEYRING_WINNERS } from "../config.js";
 import { api } from "../api.js";
 import { won } from "./theme.js";
@@ -14,7 +14,7 @@ export default function Onboarding({ onStart }) {
   const [leaving, setLeaving] = useState(false);
   const [stats, setStats] = useState(null);
   const query = q.trim();
-  // 검색어가 없으면 상위 10개, 있으면 70개 목록에서 검색 (고른 학교는 항상 맨 앞에 유지)
+  // 검색어가 없으면 상위 10개, 있으면 4년제 전체·주요 전문대 목록에서 검색 (고른 학교는 항상 맨 앞에 유지)
   const found = query ? searchSchools(query) : TOP_SCHOOLS;
   const matches = picked && !found.includes(picked) ? [picked, ...found] : found;
   const canCustom = query.length >= 2 && !exactSchool(query) && picked !== query;
@@ -74,7 +74,7 @@ export default function Onboarding({ onStart }) {
             className="h-12 w-full rounded-2xl border border-[#143326]/15 bg-white pl-11 pr-4 text-[16px] outline-none transition focus:border-[#B8322F] focus:ring-4 focus:ring-[#B8322F]/15" />
         </div>
         <p className="mt-2 text-[12.5px] text-[#143326]/50">
-          {query ? (found.length ? `검색 결과 ${found.length}곳` : "목록에 없는 학교예요") : "자주 찾는 10곳 · 그 외 학교는 검색해 주세요 (70곳)"}
+          {query ? (found.length ? `검색 결과 ${found.length}곳` : "목록에 없는 학교예요") : `자주 찾는 10곳 · 4년제·전문대 ${SCHOOLS.length}곳 검색 가능`}
         </p>
         <div className="wc-scroll mt-2 flex max-h-[184px] flex-wrap gap-2 overflow-y-auto">
           {matches.map((s) => (
